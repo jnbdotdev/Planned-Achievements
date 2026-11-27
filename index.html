@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F3F5F8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0E131D" media="(prefers-color-scheme: dark)">
+<title>Planned Achievements</title>
+<meta name="description" content="Lista de compras planejadas, organizada por categoria, urgência e faixa de preço.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="top-row">
+      <h1>Planned Achievements</h1>
+      <button class="icon-btn" id="menuBtn" type="button" aria-label="Abrir menu" aria-haspopup="dialog" aria-controls="dataSheet">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <p class="total num" id="total" aria-live="polite">R$ 0</p>
+    <p class="meta"><span id="meta"></span><span class="dirty" id="dirty">Alterações não exportadas</span></p>
+    <div class="bar" id="bar" aria-hidden="true"></div>
+  </header>
+
+  <div class="seg-wrap">
+    <nav class="seg" id="seg" role="tablist" aria-label="Organizar por">
+      <span class="pill" aria-hidden="true"></span>
+      <button type="button" role="tab" data-view="categoria" aria-selected="true">Categoria</button>
+      <button type="button" role="tab" data-view="urgencia" aria-selected="false">Urgência</button>
+      <button type="button" role="tab" data-view="tier" aria-selected="false">Tier</button>
+    </nav>
+  </div>
+
+  <section class="tools" aria-label="Busca e filtros">
+    <div class="search">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M13.2 13.2 17 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <input id="qAll" type="search" placeholder="Buscar em todos os itens" aria-label="Buscar em todos os itens" autocomplete="off">
+    </div>
+    <div class="tools-row">
+      <div class="select"><select id="sortAll" aria-label="Ordenar itens">
+        <option value="price-desc">Maior preço primeiro</option>
+        <option value="price-asc">Menor preço primeiro</option>
+        <option value="name-asc">Nome de A a Z</option>
+        <option value="name-desc">Nome de Z a A</option>
+      </select></div>
+      <button type="button" class="tool-btn" id="rangeBtn" aria-expanded="false" aria-controls="rangePanel">Valores<span class="badge" id="rangeBadge" hidden></span></button>
+    </div>
+    <div class="collapse-panel range-panel" id="rangePanel">
+      <div><div class="range">
+        <div class="money"><span>R$</span><input id="minAll" inputmode="decimal" placeholder="mínimo" aria-label="Valor mínimo" autocomplete="off"></div>
+        <div class="money"><span>R$</span><input id="maxAll" inputmode="decimal" placeholder="máximo" aria-label="Valor máximo" autocomplete="off"></div>
+      </div></div>
+    </div>
+  </section>
+
+  <div class="list-head">
+    <button type="button" class="link" id="clearAll" hidden>Limpar filtros</button>
+    <button type="button" class="link" id="toggleAll">Recolher tudo</button>
+  </div>
+
+  <main class="groups" id="groups"></main>
+</div>
+
+<button class="fab" id="addBtn" type="button">
+  <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+  Adicionar
+</button>
+
+<div class="scrim" id="scrim"></div>
+
+<section class="sheet" id="itemSheet" role="dialog" aria-modal="true" aria-labelledby="itemTitle" tabindex="-1">
+  <div class="grab"></div>
+  <h2 id="itemTitle">Novo item</h2>
+  <form id="itemForm" novalidate>
+    <div class="field">
+      <label class="lbl" for="fName">Nome</label>
+      <input id="fName" autocomplete="off" placeholder="Ex.: Teclado mecânico">
+    </div>
+    <div class="field">
+      <label class="lbl" for="fPrice">Preço</label>
+      <div class="money"><span>R$</span><input id="fPrice" inputmode="decimal" autocomplete="off" placeholder="0"></div>
+      <p class="hint" id="tierHint"></p>
+    </div>
+    <div class="field">
+      <label class="lbl" for="fCat">Categoria</label>
+      <div class="select"><select id="fCat"></select></div>
+      <input id="fNewCat" class="mt" autocomplete="off" placeholder="Nome da nova categoria" hidden>
+    </div>
+    <fieldset class="field">
+      <legend class="lbl">Urgência</legend>
+      <div class="opts">
+        <label style="--c: var(--u-alta)"><input type="radio" name="urg" value="alta"><span><i></i>Alta</span></label>
+        <label style="--c: var(--u-media)"><input type="radio" name="urg" value="media"><span><i></i>Média</span></label>
+        <label style="--c: var(--u-baixa)"><input type="radio" name="urg" value="baixa"><span><i></i>Baixa</span></label>
+      </div>
+    </fieldset>
+    <p class="err" id="formErr" role="alert"></p>
+    <div class="actions">
+      <button type="button" class="btn danger" id="delBtn">Excluir</button>
+      <button type="submit" class="btn primary" id="saveBtn">Salvar</button>
+    </div>
+  </form>
+</section>
+
+<section class="sheet" id="dataSheet" role="dialog" aria-modal="true" aria-labelledby="dataTitle" tabindex="-1">
+  <div class="grab"></div>
+  <h2 id="dataTitle">Menu</h2>
+  <p class="note" id="dataNote"></p>
+  <button class="row-btn" type="button" id="exportBtn"><b>Exportar arquivo JSON</b><small>Baixa um .json com nome, preço, categoria, urgência e tier de cada item.</small></button>
+  <button class="row-btn" type="button" id="copyBtn"><b>Copiar JSON</b><small>Copia o mesmo conteúdo para colar onde quiser.</small></button>
+  <button class="row-btn" type="button" id="importBtn"><b>Importar JSON</b><small>Substitui a lista atual pelos itens do arquivo.</small></button>
+  <input type="file" id="fileInput" accept=".json,application/json" hidden>
+</section>
+
+<div class="toast" id="toast" role="status"></div>
+
+<!-- data.js vem antes porque o app.js usa a lista e as faixas definidas lá -->
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
