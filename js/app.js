@@ -143,7 +143,9 @@
   function renderHeader(base) {
     const n = state.items.length;
     const cats = usedCategories().length;
-    $('meta').textContent = isFiltering(filters)
+    $('meta').textContent = !n
+      ? 'Nenhum item ainda'
+      : isFiltering(filters)
       ? `${base.length} de ${countLabel(n)} nos filtros. Total da lista: ${money(sum(state.items))}`
       : `${countLabel(n)} em ${cats} ${cats === 1 ? 'categoria' : 'categorias'}`;
     $('dirty').classList.toggle('show', dirty);

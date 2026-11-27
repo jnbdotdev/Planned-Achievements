@@ -30,20 +30,19 @@ Vale guardar o JSON numa pasta sincronizada, como Google Drive ou iCloud, para t
 
 Também funciona abrindo o `index.html` direto no computador, sem instalar nada.
 
-## Mudar a lista inicial ou as faixas de preço
+## Mudar as faixas de preço
 
-As duas coisas ficam em `js/data.js`.
+As faixas dos tiers ficam em `js/data.js` e são só um valor mínimo para cada letra. Mudou o valor, ajuste também o texto que aparece no bloco.
 
-A lista inicial é o que aparece quando a página abre sem nenhum JSON importado. Para começar vazio, deixe `items: []`. Num repositório público essa lista fica visível para qualquer pessoa, então vale pensar no que deixar ali.
-
-As faixas dos tiers são só um valor mínimo para cada letra. Mudou o valor, ajuste também o texto que aparece no bloco.
+A página abre vazia de propósito. A lista de verdade fica só no seu JSON, fora do repositório, que no GitHub Pages costuma ser público. Não suba o JSON exportado junto com o projeto.
 
 ## Arquivos
 
 - `index.html`: a estrutura da página.
 - `css/styles.css`: cores, tamanhos e o layout de celular e desktop.
-- `js/data.js`: lista inicial e faixas de preço.
+- `js/data.js`: faixas de preço (e a lista inicial, vazia por padrão).
 - `js/app.js`: tudo o que a página faz.
+- `assets/`: o ícone da página em três tamanhos.
 
 ## Licença
 
