@@ -6,11 +6,14 @@
 <meta name="theme-color" content="#F3F5F8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0E131D" media="(prefers-color-scheme: dark)">
 <title>Planned Achievements</title>
-<meta name="description" content="Lista de compras planejadas, organizada por categoria, urgência e faixa de preço.">
+<meta name="description" content="Planejamento de grandes compras: prazo, status, orçamento mensal e quanto foi economizado.">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/favicon-192.png">
 <!-- versão com fundo branco: no iPhone o transparente vira preto na tela inicial -->
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Planned">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -25,48 +28,95 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       </button>
     </div>
-    <p class="total num" id="total" aria-live="polite">R$ 0</p>
-    <p class="meta"><span id="meta"></span><span class="dirty" id="dirty">Alterações não exportadas</span></p>
-    <div class="bar" id="bar" aria-hidden="true"></div>
+    <nav class="tabs" id="tabs" role="tablist" aria-label="Seções">
+      <button type="button" role="tab" data-tab="itens" aria-selected="true" aria-controls="pane-itens">Itens</button>
+      <button type="button" role="tab" data-tab="agenda" aria-selected="false" aria-controls="pane-agenda">Agenda</button>
+      <button type="button" role="tab" data-tab="painel" aria-selected="false" aria-controls="pane-painel">Painel</button>
+      <button type="button" role="tab" data-tab="ajustes" aria-selected="false" aria-controls="pane-ajustes">Ajustes</button>
+    </nav>
+    <p class="backup" id="dirty"></p>
   </header>
 
-  <div class="seg-wrap">
-    <nav class="seg" id="seg" role="tablist" aria-label="Organizar por">
-      <span class="pill" aria-hidden="true"></span>
-      <button type="button" role="tab" data-view="categoria" aria-selected="true">Categoria</button>
-      <button type="button" role="tab" data-view="urgencia" aria-selected="false">Urgência</button>
-      <button type="button" role="tab" data-view="tier" aria-selected="false">Tier</button>
-    </nav>
-  </div>
+  <!-- ── Itens ─────────────────────────────────────────── -->
+  <section class="pane" id="pane-itens" role="tabpanel">
+    <p class="total num" id="total" aria-live="polite">R$ 0</p>
+    <p class="meta" id="meta"></p>
+    <div class="bar" id="bar" aria-hidden="true"></div>
 
-  <section class="tools" aria-label="Busca e filtros">
-    <div class="search">
-      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M13.2 13.2 17 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-      <input id="qAll" type="search" placeholder="Buscar em todos os itens" aria-label="Buscar em todos os itens" autocomplete="off">
+    <div class="seg-wrap">
+      <nav class="seg" id="seg" role="tablist" aria-label="Organizar por" style="--n:4">
+        <span class="pill" aria-hidden="true"></span>
+        <button type="button" role="tab" data-view="lista" aria-selected="true">Lista</button>
+        <button type="button" role="tab" data-view="categoria" aria-selected="false">Categoria</button>
+        <button type="button" role="tab" data-view="urgencia" aria-selected="false">Urgência</button>
+        <button type="button" role="tab" data-view="tier" aria-selected="false">Tier</button>
+      </nav>
     </div>
-    <div class="tools-row">
-      <div class="select"><select id="sortAll" aria-label="Ordenar itens">
-        <option value="price-desc">Maior preço primeiro</option>
-        <option value="price-asc">Menor preço primeiro</option>
-        <option value="name-asc">Nome de A a Z</option>
-        <option value="name-desc">Nome de Z a A</option>
-      </select></div>
-      <button type="button" class="tool-btn" id="rangeBtn" aria-expanded="false" aria-controls="rangePanel">Valores<span class="badge" id="rangeBadge" hidden></span></button>
+
+    <section class="tools" aria-label="Busca e filtros">
+      <div class="search">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M13.2 13.2 17 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <input id="qAll" type="search" placeholder="Buscar em todos os itens" aria-label="Buscar em todos os itens" autocomplete="off">
+      </div>
+      <div class="tools-row">
+        <div class="select"><select id="sortAll" aria-label="Ordenar itens"></select></div>
+        <button type="button" class="tool-btn" id="filterBtn" aria-expanded="false" aria-controls="filterPanel">Filtros<span class="badge" id="filterBadge" hidden></span></button>
+      </div>
+      <div class="collapse-panel filter-panel" id="filterPanel">
+        <div><div class="filter-body">
+          <div>
+            <p class="lbl">Mostrar</p>
+            <div class="mini-seg" id="scopeSeg" role="radiogroup" aria-label="Quais itens mostrar">
+              <button type="button" role="radio" data-scope="principais" aria-checked="true">Principais</button>
+              <button type="button" role="radio" data-scope="secundarios" aria-checked="false">Secundários</button>
+              <button type="button" role="radio" data-scope="todos" aria-checked="false">Todos</button>
+            </div>
+          </div>
+          <div>
+            <p class="lbl">Status</p>
+            <div class="fchips" id="statusFilter" role="group" aria-label="Filtrar por status"></div>
+          </div>
+          <div>
+            <p class="lbl">Valor previsto</p>
+            <div class="range">
+              <div class="money"><span>R$</span><input id="minAll" inputmode="decimal" placeholder="mínimo" aria-label="Valor mínimo" autocomplete="off"></div>
+              <div class="money"><span>R$</span><input id="maxAll" inputmode="decimal" placeholder="máximo" aria-label="Valor máximo" autocomplete="off"></div>
+            </div>
+          </div>
+        </div></div>
+      </div>
+    </section>
+
+    <div class="list-head">
+      <button type="button" class="link" id="clearAll" hidden>Limpar filtros</button>
+      <button type="button" class="link" id="toggleAll">Recolher tudo</button>
     </div>
-    <div class="collapse-panel range-panel" id="rangePanel">
-      <div><div class="range">
-        <div class="money"><span>R$</span><input id="minAll" inputmode="decimal" placeholder="mínimo" aria-label="Valor mínimo" autocomplete="off"></div>
-        <div class="money"><span>R$</span><input id="maxAll" inputmode="decimal" placeholder="máximo" aria-label="Valor máximo" autocomplete="off"></div>
-      </div></div>
-    </div>
+
+    <main class="groups" id="groups"></main>
   </section>
 
-  <div class="list-head">
-    <button type="button" class="link" id="clearAll" hidden>Limpar filtros</button>
-    <button type="button" class="link" id="toggleAll">Recolher tudo</button>
-  </div>
+  <!-- ── Agenda: o que falta comprar, por data ──────────── -->
+  <section class="pane" id="pane-agenda" role="tabpanel" hidden>
+    <p class="total num" id="agendaTotal">R$ 0</p>
+    <p class="meta" id="agendaMeta"></p>
+    <p class="scope-note" id="agendaScope"></p>
+    <div class="groups" id="agenda"></div>
+  </section>
 
-  <main class="groups" id="groups"></main>
+  <!-- ── Painel ────────────────────────────────────────── -->
+  <section class="pane" id="pane-painel" role="tabpanel" hidden>
+    <div class="panel-head">
+      <p class="eyebrow">Painel do ano</p>
+      <div class="select year-select"><select id="panelYear" aria-label="Ano do painel"></select></div>
+    </div>
+    <div id="panel"></div>
+  </section>
+
+  <!-- ── Ajustes ───────────────────────────────────────── -->
+  <section class="pane" id="pane-ajustes" role="tabpanel" hidden>
+    <p class="pane-intro">Valores que mudam de pessoa para pessoa. Cada mudança vale na hora e vai junto no JSON exportado.</p>
+    <div id="settings"></div>
+  </section>
 </div>
 
 <button class="fab" id="addBtn" type="button">
@@ -82,13 +132,27 @@
   <form id="itemForm" novalidate>
     <div class="field">
       <label class="lbl" for="fName">Nome</label>
-      <input id="fName" autocomplete="off" placeholder="Ex.: Teclado mecânico">
+      <input id="fName" autocomplete="off" placeholder="Ex.: Notebook">
     </div>
     <div class="field">
-      <label class="lbl" for="fPrice">Preço</label>
+      <label class="lbl" for="fPrice">Preço previsto</label>
       <div class="money"><span>R$</span><input id="fPrice" inputmode="decimal" autocomplete="off" placeholder="0"></div>
       <p class="hint" id="tierHint"></p>
+      <label class="check" id="keepMainRow" hidden><input type="checkbox" id="fKeepMain"><span>Manter como item principal mesmo assim</span></label>
     </div>
+    <fieldset class="field">
+      <legend class="lbl">Prazo</legend>
+      <div class="prazo">
+        <div class="select"><select id="fYear" aria-label="Ano"></select></div>
+        <div class="select"><select id="fMonth" aria-label="Mês"></select></div>
+        <div class="select"><select id="fHalf" aria-label="Quinzena">
+          <option value="">Quinzena</option>
+          <option value="1">1ª quinzena</option>
+          <option value="2">2ª quinzena</option>
+        </select></div>
+      </div>
+      <p class="hint">O ano é obrigatório. Mês e quinzena deixam a agenda e o painel mais precisos.</p>
+    </fieldset>
     <div class="field">
       <label class="lbl" for="fCat">Categoria</label>
       <div class="select"><select id="fCat"></select></div>
@@ -96,12 +160,26 @@
     </div>
     <fieldset class="field">
       <legend class="lbl">Urgência</legend>
-      <div class="opts">
-        <label style="--c: var(--u-alta)"><input type="radio" name="urg" value="alta"><span><i></i>Alta</span></label>
-        <label style="--c: var(--u-media)"><input type="radio" name="urg" value="media"><span><i></i>Média</span></label>
-        <label style="--c: var(--u-baixa)"><input type="radio" name="urg" value="baixa"><span><i></i>Baixa</span></label>
-      </div>
+      <div class="opts" id="urgOpts"></div>
     </fieldset>
+    <fieldset class="field">
+      <legend class="lbl">Status</legend>
+      <div class="opts status-opts" id="statusOpts"></div>
+      <p class="hint" id="statusHint"></p>
+    </fieldset>
+    <div class="purchase" id="purchase" hidden>
+      <div class="pair">
+        <div class="field">
+          <label class="lbl" for="fPaid">Valor pago</label>
+          <div class="money"><span>R$</span><input id="fPaid" inputmode="decimal" autocomplete="off" placeholder="0"></div>
+        </div>
+        <div class="field">
+          <label class="lbl" for="fPaidAt">Data da compra</label>
+          <input id="fPaidAt" type="date">
+        </div>
+      </div>
+      <p class="hint diff" id="diffHint"></p>
+    </div>
     <p class="err" id="formErr" role="alert"></p>
     <div class="actions">
       <button type="button" class="btn danger" id="delBtn">Excluir</button>
@@ -114,15 +192,17 @@
   <div class="grab"></div>
   <h2 id="dataTitle">Menu</h2>
   <p class="note" id="dataNote"></p>
-  <button class="row-btn" type="button" id="exportBtn"><b>Exportar arquivo JSON</b><small>Baixa um .json com nome, preço, categoria, urgência e tier de cada item.</small></button>
+  <button class="row-btn" type="button" id="installBtn" hidden><b>Instalar o app</b><small>Abre direto da tela inicial e funciona sem internet.</small></button>
+  <p class="note ios-tip" id="iosTip" hidden>No iPhone: toque em Compartilhar e depois em <b>Adicionar à Tela de Início</b> para usar como app, inclusive sem internet.</p>
+  <button class="row-btn" type="button" id="exportBtn"><b>Exportar arquivo JSON</b><small>Baixa um .json com os itens e os seus ajustes. É o seu backup.</small></button>
   <button class="row-btn" type="button" id="copyBtn"><b>Copiar JSON</b><small>Copia o mesmo conteúdo para colar onde quiser.</small></button>
-  <button class="row-btn" type="button" id="importBtn"><b>Importar JSON</b><small>Substitui a lista atual pelos itens do arquivo.</small></button>
+  <button class="row-btn" type="button" id="importBtn"><b>Importar JSON</b><small>Substitui a lista atual pelos itens do arquivo. Aceita também os arquivos da versão anterior.</small></button>
   <input type="file" id="fileInput" accept=".json,application/json" hidden>
 </section>
 
 <div class="toast" id="toast" role="status"></div>
 
-<!-- data.js vem antes porque o app.js usa a lista e as faixas definidas lá -->
+<!-- data.js vem antes porque o app.js usa os valores padrão definidos lá -->
 <script src="js/data.js"></script>
 <script src="js/app.js"></script>
 </body>

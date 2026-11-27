@@ -1,19 +1,50 @@
-// Lista que aparece quando a página abre e nenhum JSON foi importado ainda.
-// Fica vazia de propósito: os itens de verdade vivem só no JSON exportado,
-// fora do repositório. Se quiser uma lista de exemplo, preencha assim:
+// Lista que aparece quando a página abre pela primeira vez, sem dados guardados
+// no aparelho e sem JSON importado. Fica vazia de propósito: os itens de verdade
+// vivem no aparelho de cada pessoa e no JSON exportado, fora do repositório.
+// Se quiser uma lista de exemplo, preencha assim:
 //   categories: ['Casa'],
-//   items: [['Sofá', 2400, 0, 'media']]   // [nome, preço, posição da categoria, urgência]
-// Urgência pode ser 'alta', 'media' ou 'baixa'.
+//   items: [['Sofá', 2400, 0, 'media', 2027, 3]]
+//   // [nome, preço, posição da categoria, urgência, ano, mês (opcional)]
 const INITIAL_LIST = {
   categories: [],
   items: []
 };
 
-// Faixas de preço da aba Tier. O item entra na primeira faixa cujo mínimo ele alcança,
-// então mantenha da mais cara para a mais barata. Ao mudar um valor, ajuste o texto também.
-const PRICE_TIERS = [
-  { key: 'S', min: 1500, desc: 'R$ 1.500 ou mais. As âncoras do orçamento.', color: 'var(--t-s)' },
-  { key: 'A', min: 500, desc: 'De R$ 500 a R$ 1.499.', color: 'var(--t-a)' },
-  { key: 'B', min: 300, desc: 'De R$ 300 a R$ 499.', color: 'var(--t-b)' },
-  { key: 'C', min: 0, desc: 'Abaixo de R$ 300.', color: 'var(--t-c)' }
-];
+// Valores padrão da aba Ajustes. Cada pessoa muda os seus pela própria página;
+// o que ela escolher vai junto no JSON exportado. Alterar aqui só muda o ponto
+// de partida de quem ainda não mexeu nos ajustes.
+const DEFAULT_SETTINGS = {
+  // Ano sugerido para itens novos e para itens importados sem prazo.
+  baseYear: 2027,
+
+  // Itens com preço previsto abaixo deste valor viram "secundários": ficam fora
+  // dos totais principais, para o plano não se misturar com compras pequenas.
+  secondaryLimit: 100,
+
+  // Faixas de preço dos itens principais, da mais cara para a mais barata.
+  // A última começa sempre no limite dos secundários, por isso não tem mínimo.
+  tiers: [
+    { key: 'S', min: 3000 },
+    { key: 'A', min: 1000 },
+    { key: 'B', min: 500 },
+    { key: 'C', min: null }
+  ],
+
+  // Rótulos e descrições da urgência (a chave interna não muda).
+  urgency: {
+    alta: { label: 'Alta', desc: 'Precisa sair logo.' },
+    media: { label: 'Média', desc: 'Importante, mas pode esperar um pouco.' },
+    baixa: { label: 'Baixa', desc: 'Sem pressa.' }
+  },
+
+  // Orçamento. Tudo opcional: null quer dizer "não definido".
+  budget: {
+    monthly: null,      // valor padrão de todo mês
+    annual: null,       // teto do ano (cobre também os itens só com o ano)
+    overrides: {},      // exceções por mês, ex.: { '2027-12': 2500 }
+    carryOver: false    // sobra de um mês passa para o seguinte
+  },
+
+  // Guarda a lista no navegador deste aparelho (o JSON continua sendo o backup).
+  storeLocally: true
+};
