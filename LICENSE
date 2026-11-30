@@ -1,21 +1,46 @@
-MIT License
+Planned Achievements
+Copyright (c) 2026 James Henrique Santana Patricio. Todos os direitos reservados.
 
-Copyright (c) 2026 James Patricio
+LICENÇA DE USO
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+1. Titularidade
+   O código-fonte, o design, os textos e a documentação deste repositório
+   ("o Software") pertencem a James Henrique Santana Patricio ("o Autor").
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+2. O que é permitido
+   a) Ver o código-fonte no GitHub.
+   b) Usar a versão do app publicada pelo Autor, para fins pessoais.
+   c) O que os Termos de Serviço do GitHub já garantem a outros usuários em
+      repositórios públicos, dentro da própria plataforma do GitHub.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+3. O que não é permitido sem autorização prévia e por escrito do Autor
+   a) Copiar, reproduzir ou hospedar o Software, no todo ou em parte, fora
+      do GitHub.
+   b) Modificar o Software ou criar obras derivadas dele.
+   c) Distribuir, publicar, sublicenciar, vender, alugar ou ceder o Software.
+   d) Usar o Software, ou qualquer parte dele, para fins comerciais, inclusive
+      como base de produto ou serviço oferecido a terceiros.
+
+   Pedidos de autorização: contatojamesdeveloper@gmail.com
+
+4. Versões anteriores
+   Esta licença vale para as versões publicadas a partir de 30 de novembro de
+   2026. Cópias de versões anteriores que foram obtidas sob a licença MIT
+   continuam regidas por ela.
+
+5. Materiais de terceiros
+   Componentes de terceiros usados pelo Software, como a fonte Figtree
+   (SIL Open Font License) e ícones, seguem as licenças de seus autores e não
+   são cobertos por esta licença.
+
+6. Sem garantia
+   O Software é fornecido "no estado em que se encontra", sem garantia de
+   qualquer tipo, expressa ou implícita, incluindo garantias de
+   comercialização, adequação a um propósito específico e não violação. Em
+   nenhuma hipótese o Autor será responsável por qualquer reclamação, dano ou
+   outra responsabilidade decorrente do Software ou do seu uso.
+
+7. Lei aplicável
+   Esta licença é regida pelas leis da República Federativa do Brasil,
+   incluindo a Lei nº 9.609/1998 (Lei do Software) e a Lei nº 9.610/1998
+   (Lei de Direitos Autorais).

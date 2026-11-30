@@ -2,8 +2,10 @@
 // Tudo roda dentro desta função para nada vazar para o escopo global.
 (() => {
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const fmt = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 0, maximumFractionDigits: 2 });
-  const money = v => fmt.format(v);
+  // Todo valor em reais sai com duas casas: R$ 6.000,00.
+  const fmt2 = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const num2 = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const money = v => fmt2.format(v);
   const pctFmt = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
   const uid = () => Math.random().toString(36).slice(2, 10);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -37,6 +39,50 @@
   const MONTHS = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
   const MONTHS_SHORT = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
   const MAX_TIERS = 6;
+
+  // Formas de pagamento de um item. "À vista" é a ausência de parcelamento (payment: null).
+  // firstOffset é o padrão de quando cai a 1ª parcela: 1 = mês seguinte à compra.
+  const PAY_METHODS = [
+    { key: 'cartao', label: 'Cartão de crédito', n: 10, firstOffset: 1 },
+    { key: 'financiamento', label: 'Financiamento', n: 24, firstOffset: 1 },
+    { key: 'carne', label: 'Carnê ou crediário', n: 10, firstOffset: 1 },
+    { key: 'outro', label: 'Outro parcelamento', n: 6, firstOffset: 1 }
+  ];
+  const PAY_MAP = Object.fromEntries(PAY_METHODS.map(p => [p.key, p]));
+
+  // Tipos de despesa da aba Finanças. `shape` decide quais campos o tipo usa:
+  // mensal (todo mês, com início e fim opcionais), parcelas (N meses a partir de um)
+  // e mes (um mês só).
+  const FIN_KINDS = [
+    { key: 'fixo', label: 'Custos fixos', one: 'Custo fixo', shape: 'mensal', hint: 'Aluguel, condomínio, escola, IPTU. Valor que não muda.' },
+    { key: 'recorrente', label: 'Débitos recorrentes', one: 'Débito recorrente', shape: 'mensal', hint: 'Contas que se repetem: luz, internet, celular, academia, IPVA.' },
+    { key: 'assinatura', label: 'Assinaturas', one: 'Assinatura', shape: 'mensal', hint: 'Streaming, apps, serviços. Mensais ou anuais.' },
+    { key: 'parcelamento', label: 'Parcelamentos em andamento', one: 'Parcelamento', shape: 'parcelas', hint: 'Compras já feitas que ainda têm parcelas a pagar.' },
+    { key: 'extra', label: 'Débitos extraordinários', one: 'Débito extraordinário', shape: 'mes', hint: 'IPVA, IPTU, matrícula, um conserto. Cai num mês só.' },
+    { key: 'divida', label: 'Dívidas', one: 'Dívida', shape: 'mes', hint: 'Um valor a acertar num mês específico.' }
+  ];
+  const FIN_MAP = Object.fromEntries(FIN_KINDS.map(k => [k.key, k]));
+
+  // Exceções do orçamento. As que têm `calc` recebem B (salário bruto, ou o líquido
+  // se o bruto não foi informado) e r (líquido ÷ bruto). Usar a proporção do próprio
+  // holerite evita manter tabela de INSS e IR, que muda todo ano; o preço disso é
+  // ser uma estimativa, e por isso a pessoa sempre pode trocar o valor.
+  const EXC_PRESETS = {
+    '13-1': { label: '13º salário, 1ª parcela', month: 11, mode: 'soma', calc: (B) => B * 0.5,
+      note: 'Metade do bruto. A 1ª parcela não tem desconto.' },
+    '13-2': { label: '13º salário, 2ª parcela', month: 12, mode: 'soma', calc: (B, r) => Math.max(B * r - B * 0.5, 0),
+      note: 'O restante, já com INSS e IR, estimado pela proporção entre o seu líquido e o seu bruto.' },
+    'ferias': { label: 'Férias (terço adicional)', month: null, mode: 'soma', calc: (B, r) => B / 3 * r,
+      note: 'O salário dos dias de férias só é adiantado; o dinheiro extra de verdade é o terço.' },
+    'abono': { label: 'Venda de 10 dias de férias', month: null, mode: 'soma', calc: (B) => B * 4 / 9,
+      note: '10 dias de salário mais o terço sobre eles. Não tem desconto de INSS nem de IR.' },
+    'plr': { label: 'PLR ou bônus', month: null, mode: 'soma', calc: null, note: '' },
+    'ir': { label: 'Restituição do IR', month: null, mode: 'soma', calc: null, note: '' },
+    'extra': { label: 'Outro valor extra', month: null, mode: 'soma', calc: null, note: '' },
+    'fixo': { label: 'Orçamento fixo do mês', month: null, mode: 'define', calc: null,
+      note: 'Substitui o orçamento normal deste mês.' }
+  };
+  const EXC_ORDER = ['13-1', '13-2', 'ferias', 'abono', 'plr', 'ir', 'extra', 'fixo'];
   const STORE_KEY = 'planned-achievements:v2';
   const EXPORT_KEY = 'planned-achievements:lastExport';
 
@@ -53,9 +99,56 @@
     else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
     return Number(s);
   }
-  const priceToInput = v => (v === null || v === undefined || v === '') ? '' : String(v).replace('.', ',');
+  // Campo de dinheiro: "6.000,00". Campo de porcentagem: "1,99".
+  const priceToInput = v => (v === null || v === undefined || v === '') ? '' : num2.format(v);
+  const pctToInput = v => (v === null || v === undefined || v === '') ? '' : String(v).replace('.', ',');
+
+  // Máscara dos campos de dinheiro: os dígitos entram pela direita, como numa
+  // maquininha. Digitar 1, 5, 0, 0 dá 0,01 → 0,15 → 1,50 → 15,00. Aplicar a máscara
+  // num valor já formatado não muda nada, então colar "1.500,00" também funciona.
+  function maskMoney(el) {
+    const digits = el.value.replace(/\D/g, '').replace(/^0+/, '');
+    if (!digits) { el.value = ''; return; }
+    const d = digits.padStart(3, '0');
+    el.value = Number(d.slice(0, -2)).toLocaleString('pt-BR') + ',' + d.slice(-2);
+  }
+  // Na fase de captura, para a máscara rodar antes de qualquer outro tratamento do campo.
+  document.addEventListener('input', e => { if (e.target.matches && e.target.matches('.money input')) maskMoney(e.target); }, true);
+  document.addEventListener('paste', e => {
+    const el = e.target;
+    if (!el.matches || !el.matches('.money input')) return;
+    const n = parsePrice((e.clipboardData || window.clipboardData).getData('text'));
+    if (!isFinite(n)) return;
+    e.preventDefault();
+    el.value = priceToInput(n);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }, true);
   const toNum = raw => { const n = parsePrice(raw); return raw !== undefined && raw !== null && String(raw).trim() && isFinite(n) ? n : null; };
   const optMoney = raw => { const n = toNum(raw); return n !== null && n >= 0 ? n : null; };
+  const round2 = v => Math.round(v * 100) / 100;
+
+  // Meses como 'AAAA-MM'. Comparar essas strings já dá a ordem certa.
+  const monthKey = (y, m) => `${y}-${String(m).padStart(2, '0')}`;
+  const isMonthKey = k => /^\d{4}-(0[1-9]|1[0-2])$/.test(String(k || ''));
+  const splitKey = k => ({ y: Number(k.slice(0, 4)), m: Number(k.slice(5, 7)) });
+  function addMonths(y, m, k) {
+    const t = y * 12 + (m - 1) + k;
+    return { y: Math.floor(t / 12), m: (t % 12) + 1 };
+  }
+  const keyPlus = (key, k) => { const { y, m } = splitKey(key); const r = addMonths(y, m, k); return monthKey(r.y, r.m); };
+  const keyLabel = key => { const { y, m } = splitKey(key); return `${MONTHS_SHORT[m - 1]} ${y}`; };
+
+  // Taxa mensal em fração. Ao ano vira ao mês pela equivalência composta.
+  const monthlyRate = p => {
+    const r = (p && p.rate) ? p.rate / 100 : 0;
+    return p && p.rateUnit === 'aa' ? Math.pow(1 + r, 1 / 12) - 1 : r;
+  };
+  // Parcela fixa (tabela Price). Sem juros, é só a divisão.
+  function installment(pv, n, i) {
+    if (n <= 0) return 0;
+    if (!i) return round2(pv / n);
+    return round2(pv * i / (1 - Math.pow(1 + i, -n)));
+  }
 
   // ─────────────────────────────────────────────────────────
   // Ajustes: valores padrão vêm de data.js e são validados aqui
@@ -94,15 +187,30 @@
       if (m !== undefined) out.budget.monthly = m; else errors.push('orçamento mensal');
       if (a !== undefined) out.budget.annual = a; else errors.push('orçamento anual');
       out.budget.carryOver = !!b.carryOver;
-      out.budget.overrides = {};
-      if (b.overrides && typeof b.overrides === 'object') {
+      out.budget.source = b.source === 'financas' ? 'financas' : 'manual';
+      const sh = Number(b.share);
+      out.budget.share = b.share !== undefined && isFinite(sh) && sh >= 0 && sh <= 100 ? sh : 100;
+      out.budget.exceptions = [];
+      // Versão 2 guardava { '2027-12': 2500 }: cada uma vira uma exceção que define o mês.
+      if (b.overrides && typeof b.overrides === 'object' && !Array.isArray(b.overrides)) {
         Object.entries(b.overrides).forEach(([k, v]) => {
-          if (/^\d{4}-(0[1-9]|1[0-2])$/.test(k) && num(v) !== undefined && num(v) !== null) out.budget.overrides[k] = Number(v);
+          if (isMonthKey(k) && num(v) !== undefined && num(v) !== null) out.budget.exceptions.push({ id: uid(), type: 'fixo', month: k, value: Number(v), auto: false });
         });
       }
+      if (Array.isArray(b.exceptions)) b.exceptions.forEach(e => { const x = cleanException(e); if (x) out.budget.exceptions.push(x); });
     }
     if (raw.storeLocally !== undefined) out.storeLocally = !!raw.storeLocally;
     return { settings: out, errors };
+  }
+
+  function cleanException(e) {
+    if (!e || typeof e !== 'object' || !isMonthKey(e.month)) return null;
+    const type = EXC_PRESETS[e.type] ? e.type : 'extra';
+    const v = Number(e.value);
+    const value = e.value !== null && e.value !== undefined && isFinite(v) && v >= 0 ? v : null;
+    const auto = !!e.auto && !!EXC_PRESETS[type].calc;
+    if (value === null && !auto) return null;
+    return { id: e.id ? String(e.id) : uid(), type, month: e.month, value, auto };
   }
 
   // null quando estiver tudo certo; senão, a frase do erro.
@@ -133,11 +241,21 @@
     items: INITIAL_LIST.items.map(([name, price, c, urgency, year, month]) => ({
       id: uid(), name, price, category: INITIAL_LIST.categories[c], urgency,
       year: year || DEFAULT_SETTINGS.baseYear, month: month || null, half: null,
-      status: 'planejado', paid: null, paidAt: null, keepMain: false
+      status: 'planejado', paid: null, paidAt: null, keepMain: false, payment: null
     }))
   });
 
+  // payFrequency: 'mensal' (cai tudo numa quinzena, a payHalf) ou 'quinzenal' (netHalves[0]
+  // na 1ª, netHalves[1] na 2ª). netSalary fica sempre com o total do mês.
+  // banks/cards: contas e cartões. paid: { idDaConta: 'AAAA-MM-DD' } com a data do pagamento.
+  // cleared: { origem: 'AAAA-MM' } até onde as contas arquivadas já foram excluídas.
+  // billsFrom: mês em que o acompanhamento de contas começou. cleanup: o aviso de exclusão.
+  const blankFinance = () => ({
+    grossSalary: null, netSalary: null, payFrequency: 'mensal', payHalf: 2, netHalves: [null, null], entries: [],
+    banks: [], cards: [], paid: {}, cleared: {}, billsFrom: null, cleanup: { snoozeUntil: null, never: false }
+  });
   let state = seed();
+  state.finance = blankFinance();
   let tab = 'itens';
   let view = 'lista';
   let dirty = false;        // há mudança sem backup (JSON exportado)?
@@ -187,12 +305,279 @@
   const isOverdue = i => PENDING.has(i.status) && prazoEnd(i) < new Date();
   const todayISO = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 
-  // Orçamento do mês, sem o acúmulo (ele é calculado no painel, mês a mês).
-  const monthKey = (y, m) => `${y}-${String(m).padStart(2, '0')}`;
-  function budgetFor(y, m) {
+  // ── Exceções do orçamento ──
+  function excCalc(type) {
+    const p = EXC_PRESETS[type];
+    const f = state.finance;
+    if (!p || !p.calc) return null;
+    const net = netMonthly();
+    const B = f.grossSalary !== null ? f.grossSalary : net;
+    if (B === null) return null;
+    const r = f.grossSalary && net !== null ? net / f.grossSalary : 1;
+    return round2(p.calc(B, r));
+  }
+  const excValue = e => (e.auto && excCalc(e.type) !== null ? excCalc(e.type) : (e.value || 0));
+  const excIn = key => ST().budget.exceptions.filter(e => e.month === key);
+
+  // ── Finanças: quanto entra e sai em cada mês ──
+  function netMonthly(f = state.finance) {
+    if (f.payFrequency === 'quinzenal') {
+      const [a, b] = f.netHalves;
+      return a === null && b === null ? null : round2((a || 0) + (b || 0));
+    }
+    return f.netSalary;
+  }
+  // Quanto do líquido cai em cada quinzena: [1ª, 2ª].
+  function netHalves(f = state.finance) {
+    if (f.payFrequency === 'quinzenal') return [f.netHalves[0] || 0, f.netHalves[1] || 0];
+    const n = f.netSalary || 0;
+    return f.payHalf === 1 ? [n, 0] : [0, n];
+  }
+
+  const monthsBetween = (a, b) => { const x = splitKey(a), z = splitKey(b); return (z.y * 12 + z.m) - (x.y * 12 + x.m); };
+  // Um valor pago a partir de `start`, à vista (n = 1) ou em n parcelas com juros ao mês.
+  function scheduled(start, total, n, rate, key) {
+    const idx = monthsBetween(start, key);
+    if (!n || n <= 1) return idx === 0 ? total : 0;
+    return idx >= 0 && idx < n ? installment(total, n, (rate || 0) / 100) : 0;
+  }
+
+  // Quanto uma despesa tira do bolso num mês.
+  function entryAmountIn(e, key) {
+    const shape = FIN_MAP[e.kind].shape;
+    if (shape === 'mes') return scheduled(e.month, e.amount, e.n, e.rate, key);
+    if (shape === 'parcelas') return e.start <= key && key <= keyPlus(e.start, e.count - 1) ? e.amount : 0;
+    if (e.freq === 'anual') {
+      // A parcela de um ano pode cair no começo do seguinte (dezembro em 3×), então
+      // olha também os anos anteriores que ainda podem ter parcela aqui.
+      const { y } = splitKey(key);
+      let total = 0;
+      for (let yy = y - Math.ceil((e.n || 1) / 12); yy <= y; yy++) {
+        const first = monthKey(yy, e.payMonth);
+        if (e.start && first < e.start) continue;
+        if (e.end && first > e.end) continue;
+        total += scheduled(first, e.amount, e.n, e.rate, key);
+      }
+      return total;
+    }
+    return (!e.start || e.start <= key) && (!e.end || key <= e.end) ? e.amount : 0;
+  }
+  const entryYear = (e, y) => { let t = 0; for (let m = 1; m <= 12; m++) t += entryAmountIn(e, monthKey(y, m)); return round2(t); };
+  // Custo total de um pagamento com juros (para mostrar quanto de juros a despesa tem).
+  const entryInterest = e => (e.n > 1 && e.rate ? Math.max(round2(installment(e.amount, e.n, e.rate / 100) * e.n - e.amount), 0) : 0);
+
+  function financeMonth(y, m) {
+    const key = monthKey(y, m);
+    const f = state.finance;
+    const byKind = {};
+    FIN_KINDS.forEach(k => { byKind[k.key] = 0; });
+    f.entries.forEach(e => { byKind[e.kind] += entryAmountIn(e, key); });
+    const out = round2(Object.values(byKind).reduce((a, b) => a + b, 0));
+    const extras = excIn(key).filter(e => EXC_PRESETS[e.type].mode === 'soma').reduce((a, e) => a + excValue(e), 0);
+    const net = netMonthly();
+    const income = net !== null ? net + extras : (extras || null);
+    return { key, net, halves: netHalves(), extras, income, out, byKind, balance: income === null ? null : round2(income - out) };
+  }
+
+  // ── Bancos, cartões e contas a pagar ──
+  const cardById = id => (id && state.finance.cards.find(c => c.id === id)) || null;
+  const bankById = id => (id && state.finance.banks.find(b => b.id === id)) || null;
+  const cardName = c => { const b = bankById(c.bankId); return b ? `${c.name} (${b.name})` : c.name; };
+  const halfOfDay = d => (d <= 15 ? 1 : 2);
+  // Quinzena em que uma despesa vence: a do vencimento do cartão, se tiver, senão a escolhida.
+  const entryHalf = e => { const c = cardById(e.cardId); return c ? halfOfDay(c.dueDay) : (e.half || null); };
+  const lastDay = (y, m) => new Date(y, m, 0).getDate();
+  // Vencimento num mês: o dia do cartão; sem cartão, dia 15 para a 1ª quinzena e o
+  // último dia do mês para a 2ª ou quando a quinzena não foi definida.
+  function dueISO(key, { day = null, half = null } = {}) {
+    const { y, m } = splitKey(key);
+    const d = day ? Math.min(day, lastDay(y, m)) : half === 1 ? 15 : lastDay(y, m);
+    return `${key}-${String(d).padStart(2, '0')}`;
+  }
+  const todayKey = () => todayISO().slice(0, 7);
+  const addDaysISO = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+  const daysBetween = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5);
+  const dateBR = iso => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+
+  // "3/10" para o que é parcelado.
+  function parcelNote(e, key) {
+    const shape = FIN_MAP[e.kind].shape;
+    if (shape === 'parcelas') return `${monthsBetween(e.start, key) + 1}/${e.count}`;
+    if (shape === 'mes' && e.n > 1) return `${monthsBetween(e.month, key) + 1}/${e.n}`;
+    if (e.freq === 'anual' && e.n > 1) {
+      const { y } = splitKey(key);
+      for (let yy = y - Math.ceil(e.n / 12); yy <= y; yy++) {
+        const idx = monthsBetween(monthKey(yy, e.payMonth), key);
+        if (idx >= 0 && idx < e.n) return `${idx + 1}/${e.n}`;
+      }
+    }
+    return '';
+  }
+
+  // Contas acompanhadas: a fatura de cada cartão (tudo o que está vinculado a ele no mês)
+  // e, fora de cartão, parcelamentos, dívidas, extraordinários e despesas anuais. Contas
+  // mensais fora de cartão (aluguel, luz) ficam só no orçamento, sem marcar pagamento.
+  const tracked = e => !cardById(e.cardId) && (FIN_MAP[e.kind].shape !== 'mensal' || e.freq === 'anual');
+  // Conta recorrente sem início definido só vira cobrança a partir do mês em que foi
+  // cadastrada; sem isso, uma assinatura nova já nasceria com a fatura passada atrasada.
+  const billable = (e, due) => !(e.since && FIN_MAP[e.kind].shape === 'mensal' && !e.start && due < e.since);
+  function cardLines(c, key) {
+    const lines = [];
+    const due = dueISO(key, { day: c.dueDay });
+    state.finance.entries.filter(e => e.cardId === c.id && billable(e, due)).forEach(e => {
+      const v = entryAmountIn(e, key);
+      if (v) lines.push({ name: e.name, amount: v, note: parcelNote(e, key) });
+    });
+    state.items.filter(i => i.payment && i.payment.cardId === c.id).forEach(i => {
+      itemFlows(i).filter(fl => fl.key === key && fl.parcel).forEach(fl => lines.push({ name: i.name, amount: fl.amount, note: `${fl.parcel}/${i.payment.n}`, plan: true }));
+    });
+    return lines;
+  }
+  function billsFor(key) {
+    const f = state.finance;
+    const out = [];
+    f.cards.forEach(c => {
+      const lines = cardLines(c, key);
+      if (lines.length) out.push({ id: `card:${c.id}:${key}`, src: 'card:' + c.id, key, kind: 'fatura', title: `Fatura ${cardName(c)}`, due: dueISO(key, { day: c.dueDay }), amount: round2(lines.reduce((a, l) => a + l.amount, 0)), lines, note: '' });
+    });
+    f.entries.filter(e => tracked(e) && billable(e, dueISO(key, { half: e.half }))).forEach(e => {
+      const v = entryAmountIn(e, key);
+      if (v) out.push({ id: `${e.id}:${key}`, src: e.id, key, kind: e.kind, title: e.name, due: dueISO(key, { half: e.half }), amount: round2(v), lines: [], note: parcelNote(e, key) });
+    });
+    return out;
+  }
+  // Do mês em que o acompanhamento começou até o mês que vem. Contas antes de `billsFrom`
+  // não aparecem: sem isso, uma assinatura antiga no cartão viraria dezenas de faturas atrasadas.
+  function allBills() {
+    const f = state.finance;
+    const today = todayISO();
+    const to = keyPlus(todayKey(), 1);
+    const list = [];
+    for (let k = f.billsFrom || todayKey(); k <= to; k = keyPlus(k, 1)) list.push(...billsFor(k));
+    return list.filter(b => !(f.cleared[b.src] && b.key <= f.cleared[b.src])).map(b => {
+      const paidAt = f.paid[b.id] || null;
+      const past = b.due < today;
+      b.paidAt = paidAt;
+      b.status = paidAt ? (past ? 'arquivada' : 'paga') : (past ? 'atrasada' : 'aberta');
+      b.archivedAt = b.status === 'arquivada' ? (paidAt > b.due ? paidAt : b.due) : null;
+      return b;
+    });
+  }
+
+  // Arquivadas há mais de um mês. Cada origem (um cartão, uma dívida) anda em ordem e para
+  // na primeira conta que não pode sair: se a de janeiro ainda está atrasada, a de fevereiro
+  // espera. Assim a linha de corte (`cleared`) nunca esconde uma conta pendente.
+  function cleanable() {
+    const limit = addDaysISO(todayISO(), -30);
+    const bySrc = {};
+    allBills().forEach(b => { (bySrc[b.src] = bySrc[b.src] || []).push(b); });
+    const out = [];
+    Object.values(bySrc).forEach(list => {
+      list.sort((a, z) => a.key.localeCompare(z.key));
+      for (const b of list) { if (b.status === 'arquivada' && b.archivedAt <= limit) out.push(b); else break; }
+    });
+    return out;
+  }
+  function entryLastKey(e) {
+    const shape = FIN_MAP[e.kind].shape;
+    if (shape === 'mes') return keyPlus(e.month, (e.n || 1) - 1);
+    if (shape === 'parcelas') return keyPlus(e.start, e.count - 1);
+    if (e.freq !== 'anual') return e.end || null;
+    return null; // anual repete; sai só se a pessoa excluir
+  }
+  function runCleanup() {
+    const f = state.finance;
+    const list = cleanable();
+    list.forEach(b => {
+      delete f.paid[b.id];
+      if (!f.cleared[b.src] || f.cleared[b.src] < b.key) f.cleared[b.src] = b.key;
+    });
+    // Despesas com fim, já pagas e arquivadas por inteiro, saem da lista de vez.
+    const before = f.entries.length;
+    f.entries = f.entries.filter(e => {
+      const last = entryLastKey(e);
+      if (!last) return true;
+      const cut = cardById(e.cardId) ? f.cleared['card:' + e.cardId] : f.cleared[e.id];
+      return !(cut && last <= cut);
+    });
+    return { bills: list.length, entries: before - f.entries.length };
+  }
+
+  // ── Quinzenas: o que entra e sai em cada metade do mês ──
+  // A 1ª quinzena começa com o que sobrou do mês anterior: quem recebe no fim do mês
+  // paga as contas do dia 10 com esse dinheiro. `res` é o resultado do próprio mês, sem
+  // essa sobra. Sem quinzena definida, a conta só pesa no fim do mês.
+  function quinzenaMonth(y, m, carry = 0) {
+    const key = monthKey(y, m);
+    const f = state.finance;
+    const fm = financeMonth(y, m);
+    const [in1, in2] = netHalves();
+    const extrasHalf = f.payFrequency === 'quinzenal' ? 2 : f.payHalf;
+    const out = { 1: 0, 2: 0, 0: 0 };
+    f.entries.forEach(e => { const v = entryAmountIn(e, key); if (v) out[entryHalf(e) || 0] += v; });
+    const plan = { 1: 0, 2: 0, 0: 0 };
+    state.items.filter(i => !isSecondary(i)).forEach(i => itemFlows(i).filter(fl => fl.key === key).forEach(fl => {
+      let h = 0;
+      const c = i.payment && cardById(i.payment.cardId);
+      if (fl.parcel && c) h = halfOfDay(c.dueDay);
+      else if (fl.first && fl.bought && i.paidAt) h = halfOfDay(Number(i.paidAt.slice(8, 10)));
+      else if (fl.first && !fl.bought) h = i.half || 0;
+      plan[h] += fl.amount;
+    }));
+    const inc = { 1: in1 + (extrasHalf === 1 ? fm.extras : 0), 2: in2 + (extrasHalf === 2 ? fm.extras : 0) };
+    const s1 = round2(carry + inc[1] - out[1] - plan[1]);
+    const res = round2(inc[1] + inc[2] - out[1] - out[2] - out[0] - plan[1] - plan[2] - plan[0]);
+    return { key, inc, out, plan, carry, s1, res, hasNet: fm.net !== null };
+  }
+
+  // Orçamento das compras no mês, antes de descontar parcelas e de somar o acúmulo.
+  function monthBudgetBase(y, m) {
     const b = ST().budget;
-    const o = b.overrides[monthKey(y, m)];
-    return o !== undefined ? o : b.monthly;
+    const key = monthKey(y, m);
+    const exc = excIn(key);
+    const fixed = exc.find(e => EXC_PRESETS[e.type].mode === 'define');
+    if (fixed) return excValue(fixed);
+    if (b.source === 'financas') {
+      const f = financeMonth(y, m);
+      if (f.balance === null) return null;
+      return f.balance > 0 ? round2(f.balance * b.share / 100) : f.balance;
+    }
+    const extras = exc.reduce((a, e) => a + excValue(e), 0);
+    if (b.monthly === null) return extras ? extras : null;
+    return b.monthly + extras;
+  }
+
+  // ── Pagamentos de cada item, mês a mês ──
+  // Item comprado parte da data da compra e do valor pago; pendente, do prazo e do preço.
+  // `first` marca o que cai no próprio mês da compra (conta como compra daquele mês).
+  // O resto são parcelas, que descontam do orçamento dos meses seguintes.
+  function itemFlows(i) {
+    if (i.status === 'descartado') return [];
+    const bought = i.status === 'comprado';
+    const principal = bought ? i.paid : i.price;
+    let key;
+    if (bought) key = i.paidAt ? i.paidAt.slice(0, 7) : null;
+    else key = i.month ? monthKey(i.year, i.month) : null;
+    if (!key || !principal) return key ? [] : [{ key: null, amount: principal, first: true, bought, item: i }];
+    const p = i.payment;
+    if (!p) return [{ key, amount: principal, first: true, bought, item: i }];
+    const down = Math.min(p.down || 0, principal);
+    const pmt = installment(principal - down, p.n, monthlyRate(p));
+    const out = [];
+    if (down) out.push({ key, amount: down, first: true, bought, item: i, down: true });
+    for (let k = 0; k < p.n; k++) {
+      const at = p.firstOffset + k;
+      out.push({ key: keyPlus(key, at), amount: pmt, first: at === 0, bought, item: i, parcel: k + 1 });
+    }
+    return out;
+  }
+  function payInfo(i, principal = i.status === 'comprado' ? i.paid : i.price) {
+    const p = i.payment;
+    if (!p || !principal) return null;
+    const down = Math.min(p.down || 0, principal);
+    const pmt = installment(principal - down, p.n, monthlyRate(p));
+    const total = round2(down + pmt * p.n);
+    return { pmt, total, interest: Math.max(round2(total - principal), 0), down, n: p.n };
   }
 
   // ─────────────────────────────────────────────────────────
@@ -217,7 +602,7 @@
       if (!raw) return false;
       const data = JSON.parse(raw);
       const r = normalize(data, true);
-      state = { categories: r.categories, items: r.items, settings: r.settings };
+      state = { categories: r.categories, items: r.items, settings: r.settings, finance: r.finance || blankFinance() };
       dirty = !!data.dirty;
       return true;
     } catch (_) { return false; }
@@ -335,12 +720,14 @@
   }
 
   function priceHTML(i) {
+    const pi = i.status !== 'descartado' ? payInfo(i) : null;
+    const parc = pi ? `<small>${pi.down ? 'entrada + ' : ''}${pi.n}× de ${money(pi.pmt)}</small>` : '';
     if (i.status === 'comprado' && i.paid !== null) {
       const d = i.price - i.paid;
       const cls = d > 0 ? 'save' : d < 0 ? 'over' : '';
-      return `<span class="i-price num"><b>${money(i.paid)}</b><small class="${cls}">previsto ${money(i.price)}</small></span>`;
+      return `<span class="i-price num"><b>${money(i.paid)}</b><small class="${cls}">previsto ${money(i.price)}</small>${parc}</span>`;
     }
-    return `<span class="i-price num${i.status === 'descartado' ? ' struck' : ''}"><b>${money(i.price)}</b></span>`;
+    return `<span class="i-price num${i.status === 'descartado' ? ' struck' : ''}"><b>${money(i.price)}</b>${parc}</span>`;
   }
 
   function itemHTML(i, ctx) {
@@ -447,8 +834,8 @@
           <div class="search">${searchIcon}<input type="search" data-b="q" value="${esc(o.q)}" placeholder="Buscar neste bloco" aria-label="Buscar em ${esc(g.title)}" autocomplete="off"></div>
           <div class="select"><select data-b="sort" aria-label="Ordenar ${esc(g.title)}">${sortOpts}</select></div>
           <div class="range">
-            <div class="money"><span>R$</span><input data-b="min" value="${esc(o.min)}" inputmode="decimal" placeholder="mínimo" aria-label="Valor mínimo em ${esc(g.title)}" autocomplete="off"></div>
-            <div class="money"><span>R$</span><input data-b="max" value="${esc(o.max)}" inputmode="decimal" placeholder="máximo" aria-label="Valor máximo em ${esc(g.title)}" autocomplete="off"></div>
+            <div class="money"><span>R$</span><input data-b="min" value="${esc(o.min)}" inputmode="numeric" placeholder="mínimo" aria-label="Valor mínimo em ${esc(g.title)}" autocomplete="off"></div>
+            <div class="money"><span>R$</span><input data-b="max" value="${esc(o.max)}" inputmode="numeric" placeholder="máximo" aria-label="Valor máximo em ${esc(g.title)}" autocomplete="off"></div>
           </div>
           <button type="button" class="link" data-bclear${blockCustom(o) ? '' : ' hidden'}>Limpar filtros do bloco</button>
         </div></div></div>
@@ -534,6 +921,11 @@
 
   let agendaSecondary = false;
 
+  // O que um item pendente tira do bolso no próprio mês: o preço, ou só a entrada
+  // e a 1ª parcela quando ela cai no mesmo mês.
+  const monthCost = i => itemFlows(i).filter(f => f.first).reduce((a, f) => a + f.amount, 0);
+  const monthCostSum = list => round2(list.reduce((a, i) => a + monthCost(i), 0));
+
   function renderAgenda() {
     const pend = state.items.filter(i => PENDING.has(i.status) && (agendaSecondary || !isSecondary(i)));
     const secCount = state.items.filter(i => PENDING.has(i.status) && isSecondary(i)).length;
@@ -553,15 +945,24 @@
 
     const rest = pend.filter(i => !isOverdue(i));
     const years = [...new Set(rest.map(i => i.year))].sort((a, b) => a - b);
+    const mainItems = state.items.filter(i => !isSecondary(i));
     years.forEach(y => {
+      const yr = computeYear(y, mainItems);
       for (let m = 1; m <= 12; m++) {
         const its = rest.filter(i => i.year === y && i.month === m).sort(byUrg);
         if (!its.length) continue;
-        const halves = [1, 2, null].map(h => ({ h, s: sum(its.filter(i => (i.half || null) === h)) })).filter(x => x.s);
-        const parts = halves.map(x => `${x.h ? x.h + 'ª quinzena' : 'sem quinzena'}: ${money(x.s)}`);
-        const b = budgetFor(y, m);
-        if (b !== null) parts.push(`orçamento ${money(b)}`);
-        groups.push({ key: `a:${monthKey(y, m)}`, title: `${MONTHS[m - 1]} de ${y}`, desc: parts.join(' · '), color: 'var(--accent)', items: its, over: b !== null && sum(its) > b });
+        const halves = [1, 2, null].map(h => ({ h, s: monthCostSum(its.filter(i => (i.half || null) === h)) })).filter(x => x.s);
+        const fin = state.finance;
+        const beforePay = netMonthly() !== null && fin.payFrequency === 'mensal' && fin.payHalf === 2;
+        const parts = halves.map(x => `${x.h ? x.h + 'ª quinzena' : 'sem quinzena'}: ${money(x.s)}${x.h === 1 && beforePay ? ' (antes do salário)' : ''}`);
+        if (netMonthly() !== null) {
+          const [a, z] = netHalves();
+          parts.push(fin.payFrequency === 'quinzenal' ? `entram ${money(a)} na 1ª e ${money(z)} na 2ª quinzena` : `salário na ${fin.payHalf}ª quinzena`);
+        }
+        const mo = yr.months[m - 1];
+        if (mo.budget !== null) parts.push(`orçamento ${money(mo.budget)}${mo.parcels ? ` (já sem ${money(mo.parcels)} de parcelas)` : ''}`);
+        const cost = monthCostSum(its);
+        groups.push({ key: `a:${monthKey(y, m)}`, title: `${MONTHS[m - 1]} de ${y}`, desc: parts.join(' · '), color: 'var(--accent)', items: its, cost, over: mo.budget !== null && cost > mo.budget - mo.spent });
       }
       const yOnly = rest.filter(i => i.year === y && !i.month).sort(byUrg);
       if (yOnly.length) groups.push({ key: `a:${y}-00`, title: `${y} · sem mês definido`, desc: 'Defina o mês para entrar no orçamento mensal.', color: 'var(--muted)', items: yOnly });
@@ -577,7 +978,7 @@
           <button type="button" class="g-head" aria-expanded="${!closed}" aria-controls="ab${idx}">
             <span class="dot"></span>
             <span class="g-title">${esc(g.title)}<small>${esc(g.desc)}</small></span>
-            <span class="g-sum num"><b class="${g.over ? 'over' : ''}">${money(sum(g.items))}</b><small>${countLabel(g.items.length)}</small></span>
+            <span class="g-sum num"><b class="${g.over ? 'over' : ''}">${money(g.cost !== undefined ? g.cost : sum(g.items))}</b><small>${g.cost !== undefined && round2(g.cost) !== round2(sum(g.items)) ? `no mês, de ${money(sum(g.items))} parcelados` : countLabel(g.items.length)}</small></span>
             ${chevIcon}
           </button>
         </div>
@@ -607,27 +1008,35 @@
     const pending = ofYear.filter(i => PENDING.has(i.status));
     const saved = bought.reduce((s, i) => s + Math.max(i.price - i.paid, 0), 0);
     const over = bought.reduce((s, i) => s + Math.max(i.paid - i.price, 0), 0);
+    // Parcelas de compras de outros anos também caem aqui, por isso o fluxo usa a lista toda.
+    const flows = live.filter(i => i.status === 'comprado' || PENDING.has(i.status)).flatMap(itemFlows);
     const b = ST().budget;
     let carry = 0;
     const months = [];
     for (let m = 1; m <= 12; m++) {
-      const pend = sum(pending.filter(i => i.month === m));
-      const spent = sumPaid(bought.filter(i => paidMonth(i) === m));
-      const base = budgetFor(y, m);
-      const budget = base === null ? null : base + (b.carryOver ? carry : 0);
-      const balance = budget === null ? null : budget - spent - pend;
+      const key = monthKey(y, m);
+      const here = flows.filter(f => f.key === key);
+      const pend = round2(here.filter(f => f.first && !f.bought).reduce((a, f) => a + f.amount, 0));
+      const spent = round2(here.filter(f => f.first && f.bought).reduce((a, f) => a + f.amount, 0));
+      const parcels = round2(here.filter(f => !f.first).reduce((a, f) => a + f.amount, 0));
+      const base = monthBudgetBase(y, m);
+      const carried = b.carryOver && base !== null ? carry : 0;
+      const budget = base === null ? null : round2(base + carried - parcels);
+      const balance = budget === null ? null : round2(budget - spent - pend);
       carry = budget === null ? 0 : Math.max(balance, 0);
       const late = pending.filter(i => i.month === m && isOverdue(i)).length;
-      months.push({ m, pend, spent, budget, balance, carried: b.carryOver && base !== null && budget !== base ? budget - base : 0, late });
+      months.push({ m, key, pend, spent, parcels, base, budget, balance, carried, late });
     }
     const noMonth = sum(pending.filter(i => !i.month));
     const doneCount = ofYear.filter(i => i.status === 'comprado').length;
-    const monthBudgets = months.map(x => budgetFor(y, x.m));
-    const annual = b.annual !== null ? b.annual : (monthBudgets.every(v => v !== null) ? monthBudgets.reduce((s, v) => s + v, 0) : null);
+    const bases = months.map(x => x.base);
+    const annual = b.annual !== null ? b.annual : (bases.every(v => v !== null) ? round2(bases.reduce((s, v) => s + v, 0)) : null);
+    const cash = round2(months.reduce((a, x) => a + x.spent + x.pend + x.parcels, 0));
+    const interest = round2([...pending, ...bought].reduce((a, i) => { const pi = payInfo(i); return a + (pi ? pi.interest : 0); }, 0));
     return {
       planned: sum(ofYear), spent: sumPaid(bought), pending: sum(pending), saved, over, months, noMonth,
       doneCount, total: ofYear.length, annual, annualIsSum: b.annual === null && annual !== null,
-      bought
+      bought, cash, interest, parcels: round2(months.reduce((a, x) => a + x.parcels, 0))
     };
   }
 
@@ -657,11 +1066,12 @@
       </div>
       <div class="progress" role="img" aria-label="${pctDone}% dos itens do ano comprados"><span style="width:${pctDone}%"></span></div>
       <p class="progress-l">${r.doneCount} de ${countLabel(r.total)} do plano de ${panelYear} comprados (${pctDone}%)</p>
+      ${r.parcels ? `<p class="progress-l">${money(r.parcels)} em parcelas de compras caem em ${panelYear}${r.interest ? `, e as compras parceladas do ano somam ${money(r.interest)} de juros` : ''}.</p>` : ''}
     </section>`;
 
     // Orçamento anual
     if (r.annual !== null) {
-      const used = r.spent + r.pending;
+      const used = r.cash + r.noMonth;
       const left = r.annual - used;
       html += `<section class="card">
         <p class="eyebrow">Orçamento de ${panelYear}${r.annualIsSum ? ' (soma dos meses)' : ''}</p>
@@ -669,8 +1079,8 @@
           <span class="num big">${money(r.annual)}</span>
           <span class="num ${left < 0 ? 'over' : 'save'}">${left < 0 ? 'faltam ' + money(-left) : 'sobram ' + money(left)}</span>
         </div>
-        <div class="mbar wide">${barSegs(r.spent, r.pending, r.annual, Math.max(used, r.annual))}</div>
-        <p class="stat-n">Gasto ${money(r.spent)} + a pagar ${money(r.pending)}, incluindo os itens sem mês.</p>
+        <div class="mbar wide">${barSegs(r.cash - r.months.reduce((a, x) => a + x.pend, 0), r.months.reduce((a, x) => a + x.pend, 0) + r.noMonth, r.annual, Math.max(used, r.annual))}</div>
+        <p class="stat-n">O que sai do bolso em ${panelYear}: compras, parcelas que caem no ano e itens ainda sem mês.${r.interest ? ` Inclui ${money(r.interest)} de juros.` : ''}</p>
       </section>`;
     }
 
@@ -683,7 +1093,8 @@
       <ol class="months">${r.months.map(x => monthRow(panelYear, x, scale)).join('')}
         ${r.noMonth ? `<li class="mrow nomonth"><span class="m-name">Sem mês</span><div class="mbar">${barSegs(0, r.noMonth, null, scale)}</div><span class="m-val num"><b>${money(r.noMonth)}</b><small>a pagar no ano</small></span></li>` : ''}
       </ol>
-      ${hasBudget ? '' : '<p class="stat-n">Defina um orçamento mensal na aba Ajustes para ver o saldo de cada mês.</p>'}
+      ${hasBudget ? '' : '<p class="stat-n">Defina um orçamento na aba Ajustes (valor fixo ou a sobra das finanças) para ver o saldo de cada mês.</p>'}
+      ${r.parcels && hasBudget ? '<p class="stat-n">Parcelas de compras já saem do orçamento do mês em que caem.</p>' : ''}
     </section>`;
 
     // Economia por item
@@ -719,15 +1130,677 @@
   function monthRow(y, x, scale) {
     const used = x.spent + x.pend;
     const note = x.budget === null
-      ? (used ? '' : '—')
+      ? ''
       : x.balance < 0 ? `<small class="over">${money(-x.balance)} acima</small>` : `<small>sobra ${money(x.balance)}</small>`;
-    const carried = x.carried ? ` title="Inclui ${money(x.carried)} que sobrou do mês anterior"` : '';
-    return `<li class="mrow${x.late ? ' has-late' : ''}"${carried}>
+    const tips = [];
+    if (x.carried) tips.push(`inclui ${money(x.carried)} que sobrou do mês anterior`);
+    if (x.parcels) tips.push(`já descontadas ${money(x.parcels)} de parcelas`);
+    return `<li class="mrow${x.late ? ' has-late' : ''}"${tips.length ? ` title="Orçamento ${tips.join(' e ')}"` : ''}>
       <span class="m-name">${MONTHS_SHORT[x.m - 1]}${x.late ? '<i title="Itens atrasados"></i>' : ''}</span>
       <div class="mbar">${barSegs(x.spent, x.pend, x.budget, scale)}</div>
-      <span class="m-val num"><b>${used ? money(used) : '—'}</b>${x.budget !== null ? `<small>de ${money(x.budget)}</small>` : ''}${note && x.budget !== null ? note : ''}</span>
+      <span class="m-val num"><b>${used ? money(used) : '—'}</b>${x.budget !== null ? `<small>de ${money(x.budget)}</small>` : ''}${note}${x.parcels ? `<small class="parcel-note">parcelas ${money(x.parcels)}</small>` : ''}</span>
     </li>`;
   }
+
+  // ─────────────────────────────────────────────────────────
+  // Finanças: salário, despesas e quanto sobra em cada mês
+  // ─────────────────────────────────────────────────────────
+
+  let finYear = null;
+
+  function finYears() {
+    const ys = new Set(panelYears());
+    ys.add(ST().baseYear + 1);
+    state.finance.entries.forEach(e => { const k = e.month || e.start; if (k) ys.add(splitKey(k).y); });
+    return [...ys].sort((a, b) => a - b);
+  }
+
+  // Texto de período de uma despesa.
+  const splitText = e => {
+    if (!e.n || e.n <= 1) return '';
+    const pmt = installment(e.amount, e.n, (e.rate || 0) / 100);
+    return `, em ${e.n}× de ${money(pmt)}${e.rate ? ` (${pctFmt.format(e.rate)}% a.m.)` : ''}`;
+  };
+  function entryWhen(e) {
+    const shape = FIN_MAP[e.kind].shape;
+    if (shape === 'mes') return e.n > 1 ? `de ${keyLabel(e.month)} a ${keyLabel(keyPlus(e.month, e.n - 1))}${splitText(e)}` : keyLabel(e.month);
+    if (shape === 'parcelas') {
+      const last = keyPlus(e.start, e.count - 1);
+      return e.count === 1 ? `última parcela em ${keyLabel(e.start)}` : `${e.count} parcelas, de ${keyLabel(e.start)} a ${keyLabel(last)}`;
+    }
+    const range = e.start && e.end ? ` de ${keyLabel(e.start)} a ${keyLabel(e.end)}` : e.start ? ` desde ${keyLabel(e.start)}` : e.end ? ` até ${keyLabel(e.end)}` : '';
+    if (e.freq === 'anual') return `todo ano em ${MONTHS[e.payMonth - 1].toLowerCase()}${splitText(e)}${range}`;
+    return range ? range.trim() : 'todo mês';
+  }
+  function entryAmountLabel(e) {
+    const shape = FIN_MAP[e.kind].shape;
+    if (shape === 'parcelas') return `${money(e.amount)}/parcela`;
+    if (shape === 'mes') return money(e.amount);
+    return `${money(e.amount)}/${e.freq === 'anual' ? 'ano' : 'mês'}`;
+  }
+
+  // Compras do plano com parcelas: aparecem nas finanças, mas se editam pelo item.
+  function planParcelEntries() {
+    return state.items.filter(i => !isSecondary(i) && i.payment && (i.status === 'comprado' || PENDING.has(i.status))).map(i => {
+      const flows = itemFlows(i).filter(f => f.parcel && f.key);
+      if (!flows.length) return null;
+      const pi = payInfo(i);
+      return { item: i, pmt: pi.pmt, n: pi.n, from: flows[0].key, to: flows[flows.length - 1].key };
+    }).filter(Boolean);
+  }
+
+  let finView = 'mes';
+  let billTab = null;
+
+  function billsCardHTML() {
+    const bills = allBills();
+    const soon = keyPlus(todayKey(), 1);
+    const groups = {
+      aberta: bills.filter(b => (b.status === 'aberta' || b.status === 'paga') && b.key <= soon).sort((a, z) => a.due.localeCompare(z.due)),
+      atrasada: bills.filter(b => b.status === 'atrasada').sort((a, z) => a.due.localeCompare(z.due)),
+      arquivada: bills.filter(b => b.status === 'arquivada').sort((a, z) => z.due.localeCompare(a.due))
+    };
+    if (!billTab) billTab = groups.atrasada.length ? 'atrasada' : 'aberta';
+    const tracking = state.finance.cards.length || state.finance.entries.some(tracked);
+    if (!tracking) return '';
+    const today = todayISO();
+    const row = b => {
+      const lines = b.lines.length ? b.lines.map(l => `${l.name}${l.note ? ' ' + l.note : ''}`) : [];
+      const sub = [];
+      if (b.status === 'atrasada') sub.push(`<span class="over">venceu há ${daysBetween(b.due, today)} dia${daysBetween(b.due, today) === 1 ? '' : 's'}</span>`);
+      else sub.push(`vence ${dateBR(b.due)}`);
+      if (b.paidAt) sub.push(`paga em ${dateBR(b.paidAt)}`);
+      if (lines.length) sub.push(esc(lines.slice(0, 3).join(', ') + (lines.length > 3 ? ` e mais ${lines.length - 3}` : '')));
+      return `<li class="bill ${b.status}">
+        <div class="b-main"><span class="b-title">${esc(b.title)}${b.note ? ` <em class="tag">${b.note}</em>` : ''}</span><small>${sub.join(' · ')}</small></div>
+        <div class="b-side"><b class="num">${money(b.amount)}</b>
+          <button type="button" class="pay-btn${b.paidAt ? ' done' : ''}" data-pay="${esc(b.id)}" aria-pressed="${!!b.paidAt}">${b.paidAt ? 'Desfazer' : 'Paga'}</button></div>
+      </li>`;
+    };
+    const list = groups[billTab];
+    const empty = { aberta: 'Nada a vencer neste mês nem no próximo.', atrasada: 'Nenhuma conta atrasada.', arquivada: 'Nenhuma conta arquivada.' }[billTab];
+    const old = billTab === 'arquivada' ? cleanable().length : 0;
+    const total = round2(list.reduce((a, b) => a + (b.paidAt && billTab !== 'arquivada' ? 0 : b.amount), 0));
+    return `<section class="card" id="billsCard">
+      <div class="card-head"><p class="eyebrow">Contas a pagar</p>${list.length && billTab !== 'arquivada' ? `<p class="legend num">${money(total)}${billTab === 'aberta' ? ' a pagar' : ' em atraso'}</p>` : ''}</div>
+      <div class="mini-seg bill-tabs mt-s" role="tablist" aria-label="Contas">
+        ${[['aberta', 'A vencer'], ['atrasada', 'Atrasadas'], ['arquivada', 'Arquivadas']].map(([k, l]) => `<button type="button" role="tab" data-bill-tab="${k}" aria-checked="${billTab === k}" aria-selected="${billTab === k}">${l}${groups[k].length ? ` <span class="count${k === 'atrasada' ? ' bad' : ''}">${groups[k].length}</span>` : ''}</button>`).join('')}
+      </div>
+      ${list.length ? `<ul class="bill-list">${list.map(row).join('')}</ul>` : `<p class="stat-n">${empty}</p>`}
+      ${old ? `<button type="button" class="ghost small" data-clean-now>Excluir as arquivadas há mais de um mês (${old})</button>` : ''}
+      <p class="stat-n">Entram aqui as faturas dos cartões e, fora deles, parcelamentos, dívidas, extraordinários e despesas anuais, a partir de ${keyLabel(state.finance.billsFrom || todayKey())}. Conta paga que já venceu é arquivada sozinha; a que venceu sem pagamento fica como atrasada.</p>
+    </section>`;
+  }
+
+  // Parcelas futuras ligadas ao cartão: o que já está comprometido do limite.
+  function cardCommitted(c) {
+    const from = keyPlus(todayKey(), 1);
+    let t = 0;
+    for (let k = from, i = 0; i < 72; i++, k = keyPlus(k, 1)) {
+      state.finance.entries.filter(e => e.cardId === c.id && !(FIN_MAP[e.kind].shape === 'mensal' && e.freq !== 'anual')).forEach(e => { t += entryAmountIn(e, k); });
+      state.items.filter(i2 => i2.payment && i2.payment.cardId === c.id).forEach(i2 => itemFlows(i2).forEach(fl => { if (fl.key === k && fl.parcel) t += fl.amount; }));
+    }
+    return round2(t);
+  }
+
+  function banksCardHTML() {
+    const f = state.finance;
+    const now = todayKey();
+    const cardRow = c => {
+      const lines = cardLines(c, now);
+      const bill = round2(lines.reduce((a, l) => a + l.amount, 0));
+      const comm = cardCommitted(c);
+      return `<li><button type="button" class="fin-row" data-card-id="${esc(c.id)}">
+        <span class="fr-main"><span class="fr-name">${esc(c.name)}</span><small>vence dia ${c.dueDay}, ${halfOfDay(c.dueDay)}ª quinzena${comm ? ` · ${money(comm)} em parcelas futuras${c.limit ? ` de ${money(c.limit)} de limite` : ''}` : (c.limit ? ` · limite ${money(c.limit)}` : '')}</small></span>
+        <span class="fr-val num"><b>${money(bill)}</b><small>fatura de ${keyLabel(now)}</small></span>
+      </button></li>`;
+    };
+    const noBank = f.cards.filter(c => !bankById(c.bankId));
+    const blocks = f.banks.map(b => {
+      const cards = f.cards.filter(c => c.bankId === b.id);
+      return `<div class="fin-kind"><div class="fk-head"><button type="button" class="bank-name" data-bank-id="${esc(b.id)}">${esc(b.name)}</button><button type="button" class="link small" data-acct-add="card" data-bank="${esc(b.id)}">Adicionar cartão</button></div>
+        ${cards.length ? `<ul class="fin-list">${cards.map(cardRow).join('')}</ul>` : '<p class="stat-n">Nenhum cartão neste banco.</p>'}</div>`;
+    }).join('') + (noBank.length ? `<div class="fin-kind"><div class="fk-head"><p class="lbl">Sem banco</p></div><ul class="fin-list">${noBank.map(cardRow).join('')}</ul></div>` : '');
+    return `<section class="card">
+      <div class="card-head"><p class="eyebrow">Bancos e cartões</p><button type="button" class="ghost small no-mt" data-acct-add="bank">Adicionar banco</button></div>
+      ${blocks || '<p class="stat-n">Cadastre os bancos e os cartões de cada um. Depois, vincule despesas, parcelamentos e compras do plano a um cartão: tudo vira uma fatura por mês, com vencimento no dia do cartão.</p>'}
+    </section>`;
+  }
+
+  function renderFinance() {
+    const f = state.finance;
+    const years = finYears();
+    if (finYear === null || !years.includes(finYear)) finYear = years.includes(ST().baseYear) ? ST().baseYear : years[0];
+    $('finYear').innerHTML = years.map(y => `<option value="${y}"${y === finYear ? ' selected' : ''}>${y}</option>`).join('');
+    const b = ST().budget;
+    const net = netMonthly();
+    const ratio = f.grossSalary && net !== null ? net / f.grossSalary : null;
+    const quinz = f.payFrequency === 'quinzenal';
+    const seg = (attr, opts, cur, label) => `<div class="mini-seg" role="radiogroup" aria-label="${label}">${opts.map(([v, l]) => `<button type="button" role="radio" ${attr}="${v}" aria-checked="${String(cur) === String(v)}">${l}</button>`).join('')}</div>`;
+
+    let html = `<section class="card set-card" data-fin-card="salario">
+      <div class="card-head"><h3>Salário</h3></div>
+      <p class="set-desc">O líquido é o que cai na conta. O bruto serve para o app estimar 13º e férias nas exceções do orçamento.</p>
+      ${setRow('Bruto', 'Por mês, antes dos descontos.', moneyInput('data-fin="grossSalary"', f.grossSalary, 'não informado'))}
+      ${setRow('Como recebe', quinz ? 'Uma parte em cada quinzena, como adiantamento e saldo.' : 'Tudo de uma vez, uma vez por mês.', seg('data-pay-freq', [['mensal', 'Mensal'], ['quinzenal', 'Quinzenal']], f.payFrequency, 'Como recebe o salário'))}
+      ${quinz
+        ? setRow('Líquido na 1ª quinzena', 'Do dia 1 ao 15.', moneyInput('data-fin-half="0"', f.netHalves[0], 'não informado')) +
+          setRow('Líquido na 2ª quinzena', 'Do dia 16 ao fim do mês.', moneyInput('data-fin-half="1"', f.netHalves[1], 'não informado'))
+        : setRow('Líquido', 'O que cai na conta no mês.', moneyInput('data-fin="netSalary"', f.netSalary, 'não informado')) +
+          setRow('Cai na', 'Em que parte do mês o dinheiro entra.', seg('data-pay-half', [[1, '1ª quinzena'], [2, '2ª quinzena']], f.payHalf, 'Quinzena do pagamento'))}
+      <p class="set-preview">${[
+        quinz && net !== null ? `${money(net)} de líquido por mês.` : '',
+        ratio !== null ? `Você recebe ${pctFmt.format(ratio * 100)}% do bruto, proporção usada para estimar os descontos do 13º e das férias.` : 'Com bruto e líquido, o app estima os descontos do 13º e das férias.'
+      ].filter(Boolean).join(' ')}</p>
+      <p class="err" data-fin-err role="alert"></p>
+    </section>`;
+
+    // Resumo do ano
+    const months = [];
+    for (let m = 1; m <= 12; m++) months.push(financeMonth(finYear, m));
+    const plan = computeYear(finYear, state.items.filter(i => !isSecondary(i)));
+    const hasIncome = months.some(x => x.income !== null);
+    const inSum = months.reduce((a, x) => a + (x.income || 0), 0);
+    const outSum = months.reduce((a, x) => a + x.out, 0);
+    html += `<section class="card">
+      <div class="stats">
+        ${stat('Entra no ano', hasIncome ? money(inSum) : '—', hasIncome ? `salário e extras de ${finYear}` : 'preencha o salário líquido')}
+        ${stat('Sai no ano', money(outSum), f.entries.length === 1 ? '1 despesa cadastrada' : `${f.entries.length} despesas cadastradas`)}
+        ${stat('Sobra no ano', hasIncome ? money(inSum - outSum) : '—', 'antes das compras do plano', hasIncome ? (inSum - outSum >= 0 ? 'good' : 'bad') : '')}
+        ${stat('Parcelas do plano', money(plan.parcels), plan.parcels ? `de compras parceladas, em ${finYear}` : 'nenhuma compra parcelada no ano')}
+      </div>
+      <p class="fin-source">${b.source === 'financas'
+        ? `O orçamento das compras sai daqui: ${pctFmt.format(b.share)}% da sobra de cada mês, menos as parcelas do plano. No mês a mês, "compras" já vem com as parcelas descontadas. Dá para mudar em Ajustes.`
+        : `O orçamento das compras está como valor fixo. <button type="button" class="link inline" data-fin-source>Usar a sobra daqui</button>`}</p>
+    </section>`;
+
+    // Contas a pagar
+    html += billsCardHTML();
+
+    // Resumo das despesas do ano
+    const yearOf = e => entryYear(e, finYear);
+    const totals = FIN_KINDS.map(k => ({ k, v: round2(f.entries.filter(e => e.kind === k.key).reduce((a, e) => a + yearOf(e), 0)) }));
+    const yearTotal = round2(totals.reduce((a, x) => a + x.v, 0));
+    if (f.entries.length) {
+      const refKey = (() => { const d = new Date(); return d.getFullYear() === finYear ? monthKey(finYear, d.getMonth() + 1) : monthKey(finYear, 1); })();
+      const monthlyNow = round2(f.entries.filter(e => FIN_MAP[e.kind].shape === 'mensal' && e.freq !== 'anual').reduce((a, e) => a + entryAmountIn(e, refKey), 0));
+      const annualSum = round2(f.entries.filter(e => e.freq === 'anual').reduce((a, e) => a + yearOf(e), 0));
+      const oneOff = round2(f.entries.filter(e => FIN_MAP[e.kind].shape !== 'mensal').reduce((a, e) => a + yearOf(e), 0));
+      const top = f.entries.map(e => ({ e, v: yearOf(e) })).filter(x => x.v > 0).sort((a, z) => z.v - a.v).slice(0, 5);
+      const maxKind = Math.max(1, ...totals.map(x => x.v));
+      html += `<section class="card">
+        <p class="eyebrow">Resumo das despesas em ${finYear}</p>
+        <div class="stats mt-s">
+          ${stat('Total no ano', money(yearTotal), `média de ${money(round2(yearTotal / 12))} por mês`)}
+          ${stat('Fixo todo mês', money(monthlyNow), `contas mensais em ${keyLabel(refKey)}`)}
+          ${stat('Anuais', money(annualSum), 'IPVA, IPTU, anuidades e afins')}
+          ${stat('Parcelas e pontuais', money(oneOff), 'parcelamentos, extraordinários e dívidas')}
+        </div>
+        <ul class="kind-bars">${totals.filter(x => x.v > 0).sort((a, z) => z.v - a.v).map(x => `<li>
+          <span class="kb-name">${x.k.label}</span>
+          <span class="kb-bar"><span style="width:${x.v / maxKind * 100}%"></span></span>
+          <span class="kb-val num"><b>${money(x.v)}</b><small>${pctFmt.format(yearTotal ? x.v / yearTotal * 100 : 0)}%</small></span>
+        </li>`).join('')}</ul>
+        ${top.length ? `<p class="lbl mt">Maiores no ano</p><ol class="top-list">${top.map(x => `<li><span>${esc(x.e.name)}<small>${FIN_MAP[x.e.kind].one}</small></span><b class="num">${money(x.v)}</b></li>`).join('')}</ol>` : ''}
+        ${plan.parcels ? `<p class="stat-n">As parcelas de compras do plano (${money(plan.parcels)} em ${finYear}) ficam fora deste resumo: elas saem do orçamento das compras.</p>` : ''}
+      </section>`;
+    }
+
+    // Despesas por tipo, com o custo no ano
+    const plans = planParcelEntries();
+    const kindBlock = k => {
+      const list = f.entries.filter(e => e.kind === k.key).sort((a, z) => yearOf(z) - yearOf(a) || z.amount - a.amount);
+      const extra = k.key === 'parcelamento' ? plans : [];
+      if (!list.length && !extra.length) return '';
+      const kt = totals.find(x => x.k === k).v;
+      const rows = list.map(e => {
+        const y = yearOf(e);
+        const juros = entryInterest(e);
+        return `<li><button type="button" class="fin-row${y ? '' : ' off'}" data-fin-id="${esc(e.id)}">
+          <span class="fr-main"><span class="fr-name">${esc(e.name)}</span><small>${esc(entryWhen(e))}${cardById(e.cardId) ? ` · ${esc(cardById(e.cardId).name)}` : e.half ? ` · ${e.half}ª quinzena` : ''}</small></span>
+          <span class="fr-val num"><b>${entryAmountLabel(e)}</b><small>${y ? `${money(y)} em ${finYear}` : `nada em ${finYear}`}</small>${juros ? `<small>${money(juros)} de juros</small>` : ''}</span>
+        </button></li>`;
+      }).join('') + extra.map(p => `<li><button type="button" class="fin-row plan" data-item="${esc(p.item.id)}">
+          <span class="fr-main"><span class="fr-name">${esc(p.item.name)} <em class="tag">do plano</em></span><small>${p.n} parcelas, de ${keyLabel(p.from)} a ${keyLabel(p.to)}</small></span>
+          <span class="fr-val num"><b>${money(p.pmt)}/parcela</b><small>fora do total</small></span>
+        </button></li>`).join('');
+      return `<div class="fin-kind"><div class="fk-head"><p class="lbl">${k.label}${kt ? ` <span class="fk-total num">${money(kt)} em ${finYear}</span>` : ''}</p><button type="button" class="link small" data-fin-add="${k.key}">Adicionar</button></div><ul class="fin-list">${rows}</ul></div>`;
+    };
+    const blocks = FIN_KINDS.map(kindBlock).join('');
+    const empty = FIN_KINDS.filter(k => !f.entries.some(e => e.kind === k.key) && !(k.key === 'parcelamento' && plans.length));
+    html += `<section class="card">
+      <div class="card-head"><p class="eyebrow">Despesas</p><button type="button" class="ghost small no-mt" data-fin-add="">Adicionar despesa</button></div>
+      ${blocks || '<p class="stat-n">Nenhuma despesa ainda. Comece pelas que se repetem todo mês: aluguel, contas e assinaturas.</p>'}
+      ${empty.length && blocks ? `<div class="preset-chips mt">${empty.map(k => `<button type="button" class="fchip" data-fin-add="${k.key}">+ ${k.one}</button>`).join('')}</div>` : ''}
+    </section>`;
+
+    // Bancos e cartões
+    html += banksCardHTML();
+
+    // Mês a mês, inteiro ou dividido em quinzenas
+    const scale = Math.max(1, ...months.map(x => Math.max(x.income || 0, x.out)));
+    const viewSeg = `<div class="mini-seg" role="radiogroup" aria-label="Ver o mês a mês"><button type="button" role="radio" data-fin-view="mes" aria-checked="${finView === 'mes'}">Mês</button><button type="button" role="radio" data-fin-view="quinzena" aria-checked="${finView === 'quinzena'}">Quinzenas</button></div>`;
+    if (finView === 'quinzena') {
+      // A sobra que abre cada mês é o resultado do mês anterior (dezembro do ano anterior, para janeiro).
+      let carry = Math.max(quinzenaMonth(finYear - 1, 12).res, 0);
+      const rows = months.map((x, idx) => {
+        const q = quinzenaMonth(finYear, idx + 1, carry);
+        carry = Math.max(q.res, 0);
+        const io = h => `<span class="q-io num">${h === 1 && q.carry ? `<span class="carry">${money(q.carry)} do mês anterior</span>` : ''}<span class="in">+${money(q.inc[h])}</span><span class="out">−${money(q.out[h] + q.plan[h])}</span></span>`;
+        const loose = q.out[0] + q.plan[0];
+        return `<li class="q-row${q.s1 < 0 ? ' q-warn' : ''}">
+          <span class="m-name">${MONTHS_SHORT[idx]}</span>
+          <div class="q-lines">
+            <div class="q-line"><span class="q-h">1ª</span>${io(1)}<b class="num ${q.s1 < 0 ? 'over' : ''}" title="Em caixa no fim da 1ª quinzena">${money(q.s1)}</b></div>
+            <div class="q-line"><span class="q-h">2ª</span>${io(2)}<b class="num ${q.res < 0 ? 'over' : ''}" title="Resultado do mês">${money(q.res)}</b></div>
+            ${loose ? `<p class="q-note">Sem quinzena definida: ${money(loose)}.</p>` : ''}
+            ${q.s1 < 0 ? `<p class="q-note over">Falta ${money(-q.s1)} na 1ª quinzena.</p>` : ''}</div>
+        </li>`;
+      }).join('');
+      html += `<section class="card">
+        <div class="card-head"><p class="eyebrow">Mês a mês</p>${viewSeg}</div>
+        <p class="stat-n">O que entra e sai em cada quinzena, contando despesas e compras do plano. Na 1ª, o valor à direita é o que fica em caixa, já com a sobra do mês anterior; na 2ª, é a sobra do mês. Faturas caem na quinzena do vencimento do cartão.</p>
+        <ol class="months qmonths">${rows}</ol>
+      </section>`;
+    } else {
+      html += `<section class="card">
+      <div class="card-head"><p class="eyebrow">Mês a mês</p>${viewSeg}</div>
+      <p class="legend leg-row"><span><i class="lg-in"></i>entra</span><span><i class="lg-out"></i>sai</span></p>
+      <ol class="months">${months.map((x, idx) => {
+        const pm = plan.months[idx];
+        const forPlan = (b.source === 'financas' && pm.budget !== null ? `<small>compras ${money(pm.budget)}</small>` : '')
+          + (pm.parcels ? `<small class="parcel-note">parcelas ${money(pm.parcels)}</small>` : '');
+        const tips = [];
+        if (x.net !== null) tips.push(`salário: ${money(x.halves[0])} na 1ª quinzena e ${money(x.halves[1])} na 2ª`);
+        if (x.extras) tips.push(`extras do mês: ${money(x.extras)}`);
+        const extras = tips.length ? ` title="${tips.join('; ')}"` : '';
+        return `<li class="mrow fin"${extras}>
+          <span class="m-name">${MONTHS_SHORT[idx]}${x.extras ? '<i class="plus" title="Mês com extra"></i>' : ''}</span>
+          <div class="fbars"><span class="fb-in" style="width:${(x.income || 0) / scale * 100}%"></span><span class="fb-out" style="width:${x.out / scale * 100}%"></span></div>
+          <span class="m-val num"><b class="${x.balance !== null && x.balance < 0 ? 'over' : ''}">${x.balance === null ? money(-x.out) : money(x.balance)}</b><small>${x.balance === null ? 'só saídas' : 'sobra'}</small>${forPlan}</span>
+        </li>`;
+      }).join('')}</ol>
+    </section>`;
+    }
+    $('finance').innerHTML = html;
+  }
+
+  // ── Formulário de despesa ──
+  let editingEntry = null;
+  $('eKind').innerHTML = FIN_KINDS.map(k => `<option value="${k.key}">${k.one}</option>`).join('');
+
+  let eFreq = 'mensal';
+  $('eAnnMonth').innerHTML = MONTHS.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('');
+
+  function fillCardSelect(sel, selected, emptyLabel) {
+    const cards = state.finance.cards;
+    sel.innerHTML = `<option value="">${emptyLabel}</option>` + cards.map(c => `<option value="${esc(c.id)}">${esc(cardName(c))}</option>`).join('');
+    sel.value = selected && cards.some(c => c.id === selected) ? selected : '';
+  }
+  // Com cartão, a quinzena vem do vencimento dele e o campo só informa.
+  function syncEntryCard() {
+    const c = cardById($('eCard').value);
+    $('eHalf').disabled = !!c;
+    if (c) $('eHalf').value = String(halfOfDay(c.dueDay));
+  }
+  $('eCard').addEventListener('change', syncEntryCard);
+
+  function syncEntryShape() {
+    const k = FIN_MAP[$('eKind').value];
+    document.querySelectorAll('#finForm [data-shape]').forEach(el => { el.hidden = el.dataset.shape !== k.shape; });
+    const annual = k.shape === 'mensal' && eFreq === 'anual';
+    document.querySelectorAll('#eFreq button').forEach(b => b.setAttribute('aria-checked', b.dataset.freq === eFreq));
+    $('eAnnBox').hidden = !annual;
+    $('eSplitBox').hidden = !(annual || k.shape === 'mes');
+    $('eRate').closest('.field').hidden = !(Number($('eN').value) > 1);
+    $('eKindHint').textContent = k.hint;
+    $('eAmountLbl').textContent = k.shape === 'parcelas' ? 'Valor da parcela' : k.shape === 'mes' ? 'Valor total' : annual ? 'Valor por ano' : 'Valor por mês';
+    $('eMonthLbl').textContent = Number($('eN').value) > 1 ? 'Mês da 1ª parcela' : 'Mês';
+    $('eRangeHint').textContent = annual
+      ? 'Sem datas, repete todo ano. Use o fim para algo que você vai cancelar.'
+      : 'Sem datas, vale para todos os meses. Só o início ou só o fim também serve.';
+    updateEntryHint();
+  }
+  function updateEntryHint() {
+    const k = FIN_MAP[$('eKind').value];
+    const v = toNum($('eAmount').value);
+    const n = Number($('eN').value) || 1;
+    const rate = toNum($('eRate').value) || 0;
+    let t = '';
+    if (k.shape === 'parcelas') {
+      const c = Number($('eCount').value), st = $('ePStart').value;
+      if (v !== null && Number.isInteger(c) && c >= 1) t = `Ainda faltam ${money(round2(v * c))}`;
+      if (t && isMonthKey(st)) t += `. Última parcela em ${keyLabel(keyPlus(st, c - 1))}.`;
+      else if (t) t += '.';
+    } else if (v !== null) {
+      const annual = k.shape === 'mensal' && eFreq === 'anual';
+      if (k.shape === 'mensal' && !annual) t = `${money(round2(v * 12))} por ano.`;
+      else if (n > 1) {
+        const pmt = installment(v, n, rate / 100);
+        const total = round2(pmt * n);
+        const first = annual ? MONTHS[Number($('eAnnMonth').value) - 1].toLowerCase() : (isMonthKey($('eMonth').value) ? keyLabel($('eMonth').value) : '');
+        t = `${n}× de ${money(pmt)}${first ? `, a partir de ${first}` : ''}. Total ${money(total)}${total > v ? `, sendo ${money(round2(total - v))} de juros` : ', sem juros'}.`;
+        if (annual && n > 12) t += ' Com mais de 12 parcelas, a de um ano se soma à do ano seguinte.';
+      } else if (annual) t = `Equivale a ${money(round2(v / 12))} por mês, mas sai inteiro em ${MONTHS[Number($('eAnnMonth').value) - 1].toLowerCase()}.`;
+    }
+    $('eHint').textContent = t;
+  }
+  $('eFreq').addEventListener('click', ev => {
+    const b = ev.target.closest('[data-freq]');
+    if (!b) return;
+    eFreq = b.dataset.freq;
+    syncEntryShape();
+  });
+  ['eN'].forEach(id => $(id).addEventListener('input', syncEntryShape));
+  ['eRate', 'eMonth'].forEach(id => $(id).addEventListener('input', updateEntryHint));
+  $('eAnnMonth').addEventListener('change', updateEntryHint);
+  $('eKind').addEventListener('change', syncEntryShape);
+  ['eAmount', 'eCount', 'ePStart'].forEach(id => $(id).addEventListener('input', updateEntryHint));
+
+  function openEntry(id, kind) {
+    const e = id ? state.finance.entries.find(x => x.id === id) : null;
+    editingEntry = e;
+    $('finTitle').textContent = e ? 'Editar despesa' : 'Nova despesa';
+    $('finSave').textContent = e ? 'Salvar alterações' : 'Adicionar';
+    $('finDel').hidden = !e;
+    disarmFin();
+    $('finErr').textContent = '';
+    $('eKind').value = e ? e.kind : (kind || 'fixo');
+    $('eName').value = e ? e.name : '';
+    $('eAmount').value = e ? priceToInput(e.amount) : '';
+    const shape = FIN_MAP[$('eKind').value].shape;
+    const next = (() => { const d = new Date(); return monthKey(d.getFullYear(), d.getMonth() + 1); })();
+    $('eStart').value = e && shape === 'mensal' && e.start ? e.start : '';
+    $('eEnd').value = e && shape === 'mensal' && e.end ? e.end : '';
+    $('ePStart').value = e && shape === 'parcelas' ? e.start : next;
+    $('eCount').value = e && shape === 'parcelas' ? e.count : '';
+    $('eMonth').value = e && shape === 'mes' ? e.month : monthKey(finYear || ST().baseYear, 1);
+    eFreq = e && e.freq === 'anual' ? 'anual' : 'mensal';
+    fillCardSelect($('eCard'), e ? e.cardId : null, state.finance.cards.length ? 'Débito, boleto ou Pix' : 'Sem cartão cadastrado');
+    $('eHalf').value = e && e.half ? String(e.half) : '';
+    syncEntryCard();
+    $('eAnnMonth').value = String(e && e.payMonth ? e.payMonth : 1);
+    $('eN').value = e && e.n > 1 ? e.n : '';
+    $('eRate').value = e && e.rate ? pctToInput(e.rate) : '';
+    syncEntryShape();
+    openSheet($('finSheet'), e ? $('finSheet') : $('eName'));
+  }
+
+  $('finForm').addEventListener('submit', ev => {
+    ev.preventDefault();
+    const err = (msg, el) => { $('finErr').textContent = msg; if (el) el.focus(); };
+    const kind = $('eKind').value;
+    const shape = FIN_MAP[kind].shape;
+    const name = $('eName').value.trim();
+    if (!name) return err('Dê um nome à despesa.', $('eName'));
+    const amount = toNum($('eAmount').value);
+    if (amount === null || amount <= 0) return err('Informe o valor, como 89,90 ou 1.200.', $('eAmount'));
+    const x = { kind, name, amount, freq: 'mensal', start: null, end: null, month: null, count: null, payMonth: null, n: 1, rate: 0 };
+    const readSplit = () => {
+      const nRaw = $('eN').value.trim();
+      const n = nRaw ? Number(nRaw) : 1;
+      if (!Number.isInteger(n) || n < 1 || n > 60) return 'Informe de 1 a 60 parcelas (1 é à vista).';
+      const rate = n > 1 && $('eRate').value.trim() ? toNum($('eRate').value) : 0;
+      if (rate === null || rate < 0 || rate > 100) return 'Informe os juros em % ao mês, como 1,5. Sem juros, deixe vazio.';
+      x.n = n; x.rate = n > 1 ? rate : 0;
+      return null;
+    };
+    if (shape === 'mensal') {
+      const st = $('eStart').value, en = $('eEnd').value;
+      if (st && !isMonthKey(st)) return err('O início precisa ser um mês, como 2027-03.', $('eStart'));
+      if (en && !isMonthKey(en)) return err('O fim precisa ser um mês, como 2027-12.', $('eEnd'));
+      if (st && en && en < st) return err('O fim não pode vir antes do início.', $('eEnd'));
+      x.start = st || null; x.end = en || null;
+      if (eFreq === 'anual') {
+        x.freq = 'anual';
+        x.payMonth = Number($('eAnnMonth').value);
+        const msg = readSplit();
+        if (msg) return err(msg, $('eN'));
+      }
+    } else if (shape === 'parcelas') {
+      const st = $('ePStart').value, c = Number($('eCount').value);
+      if (!isMonthKey(st)) return err('Escolha o mês da próxima parcela.', $('ePStart'));
+      if (!Number.isInteger(c) || c < 1 || c > 420) return err('Informe quantas parcelas faltam.', $('eCount'));
+      x.start = st; x.count = c;
+    } else {
+      const mo = $('eMonth').value;
+      if (!isMonthKey(mo)) return err('Escolha o mês.', $('eMonth'));
+      x.month = mo;
+      const msg = readSplit();
+      if (msg) return err(msg, $('eN'));
+    }
+    x.cardId = $('eCard').value || null;
+    x.half = x.cardId ? null : ($('eHalf').value ? Number($('eHalf').value) : null);
+    if (editingEntry) Object.assign(editingEntry, x);
+    else state.finance.entries.push({ id: uid(), since: todayISO(), ...x });
+    const wasNew = !editingEntry;
+    markChanged();
+    closeSheet();
+    renderFinance();
+    toast(wasNew ? 'Despesa adicionada' : 'Despesa atualizada');
+  });
+
+  let finArm;
+  function disarmFin() { clearTimeout(finArm); $('finDel').classList.remove('armed'); $('finDel').textContent = 'Excluir'; }
+  $('finDel').addEventListener('click', () => {
+    const btn = $('finDel');
+    if (!btn.classList.contains('armed')) { btn.classList.add('armed'); btn.textContent = 'Confirmar'; finArm = setTimeout(disarmFin, 3000); return; }
+    disarmFin();
+    state.finance.entries = state.finance.entries.filter(x => x !== editingEntry);
+    forgetSource(editingEntry.id);
+    markChanged();
+    closeSheet();
+    renderFinance();
+    toast('Despesa excluída');
+  });
+
+  // Quando algo some (despesa, cartão), os registros de pagamento dele vão junto.
+  function forgetSource(src) {
+    const f = state.finance;
+    Object.keys(f.paid).forEach(k => { if (k.startsWith(src + ':')) delete f.paid[k]; });
+    delete f.cleared[src];
+  }
+
+  let acctMode = 'bank', editingAcct = null;
+  function openAcct(mode, id, bankId) {
+    const f = state.finance;
+    acctMode = mode;
+    editingAcct = id ? (mode === 'bank' ? bankById(id) : cardById(id)) : null;
+    const isCard = mode === 'card';
+    if (isCard && !f.banks.length && !editingAcct) { toast('Cadastre um banco antes do cartão'); openAcct('bank'); return; }
+    $('acctTitle').textContent = `${editingAcct ? 'Editar' : 'Novo'} ${isCard ? 'cartão' : 'banco'}`;
+    $('acctSave').textContent = editingAcct ? 'Salvar alterações' : 'Adicionar';
+    $('acctDel').hidden = !editingAcct;
+    disarmAcct();
+    $('acctErr').textContent = '';
+    document.querySelector('#acctForm [data-acct="card"]').hidden = !isCard;
+    $('aNameLbl').textContent = isCard ? 'Nome do cartão' : 'Nome do banco';
+    $('aName').placeholder = isCard ? 'Ex.: Roxinho, Black, Platinum' : 'Ex.: Nubank, Itaú, Inter';
+    $('aName').value = editingAcct ? editingAcct.name : '';
+    if (isCard) {
+      $('aBank').innerHTML = f.banks.map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('');
+      $('aBank').value = editingAcct ? (editingAcct.bankId || f.banks[0].id) : (bankId || f.banks[0].id);
+      $('aDue').value = editingAcct ? editingAcct.dueDay : '';
+      $('aLimit').value = editingAcct && editingAcct.limit !== null ? priceToInput(editingAcct.limit) : '';
+      updateAcctHint();
+    }
+    openSheet($('acctSheet'), editingAcct ? $('acctSheet') : $('aName'));
+  }
+  function updateAcctHint() {
+    const d = Number($('aDue').value);
+    $('aHint').textContent = Number.isInteger(d) && d >= 1 && d <= 31
+      ? `A fatura vence todo dia ${d}${d > 28 ? ' (ou no último dia, nos meses mais curtos)' : ''}, na ${halfOfDay(d)}ª quinzena.`
+      : 'O dia do vencimento decide em que quinzena a fatura cai.';
+  }
+  $('aDue').addEventListener('input', updateAcctHint);
+
+  $('acctForm').addEventListener('submit', ev => {
+    ev.preventDefault();
+    const f = state.finance;
+    const err = (msg, el) => { $('acctErr').textContent = msg; if (el) el.focus(); };
+    const name = $('aName').value.trim();
+    if (!name) return err(acctMode === 'card' ? 'Dê um nome ao cartão.' : 'Dê um nome ao banco.', $('aName'));
+    if (acctMode === 'bank') {
+      if (editingAcct) editingAcct.name = name;
+      else f.banks.push({ id: uid(), name });
+    } else {
+      const day = Number($('aDue').value);
+      if (!Number.isInteger(day) || day < 1 || day > 31) return err('Informe o dia do vencimento, de 1 a 31.', $('aDue'));
+      const raw = $('aLimit').value.trim();
+      const limit = raw ? toNum(raw) : null;
+      if (raw && (limit === null || limit < 0)) return err('Informe o limite ou deixe vazio.', $('aLimit'));
+      const data = { name, bankId: $('aBank').value || null, dueDay: day, limit };
+      if (editingAcct) Object.assign(editingAcct, data);
+      else f.cards.push({ id: uid(), ...data });
+    }
+    const wasNew = !editingAcct;
+    markChanged();
+    closeSheet();
+    renderFinance();
+    toast(`${acctMode === 'card' ? 'Cartão' : 'Banco'} ${wasNew ? 'adicionado' : 'atualizado'}`);
+  });
+
+  let acctArm;
+  function disarmAcct() { clearTimeout(acctArm); $('acctDel').classList.remove('armed'); $('acctDel').textContent = 'Excluir'; }
+  function removeCard(c) {
+    const f = state.finance;
+    f.cards = f.cards.filter(x => x !== c);
+    f.entries.forEach(e => { if (e.cardId === c.id) e.cardId = null; });
+    state.items.forEach(i => { if (i.payment && i.payment.cardId === c.id) i.payment.cardId = null; });
+    forgetSource('card:' + c.id);
+  }
+  $('acctDel').addEventListener('click', () => {
+    const btn = $('acctDel');
+    const f = state.finance;
+    if (!btn.classList.contains('armed')) {
+      btn.classList.add('armed');
+      const n = acctMode === 'bank' ? f.cards.filter(c => c.bankId === editingAcct.id).length : 0;
+      btn.textContent = n ? `Excluir com ${n} cartão${n > 1 ? 'ões' : ''}` : 'Confirmar';
+      acctArm = setTimeout(disarmAcct, 4000);
+      return;
+    }
+    disarmAcct();
+    if (acctMode === 'bank') {
+      f.cards.filter(c => c.bankId === editingAcct.id).forEach(removeCard);
+      f.banks = f.banks.filter(b => b !== editingAcct);
+    } else removeCard(editingAcct);
+    markChanged();
+    closeSheet();
+    renderFinance();
+    toast(acctMode === 'bank' ? 'Banco excluído. O que estava nos cartões dele ficou sem cartão.' : 'Cartão excluído. O que estava nele ficou sem cartão.');
+  });
+
+  // ── Exclusão das contas arquivadas ──
+  function doCleanup() {
+    const r = runCleanup();
+    state.finance.cleanup.snoozeUntil = null;
+    markChanged();
+    closeSheet();
+    if (tab === 'financas') renderFinance();
+    toast(r.bills ? `${r.bills} conta${r.bills > 1 ? 's' : ''} arquivada${r.bills > 1 ? 's' : ''} excluída${r.bills > 1 ? 's' : ''}${r.entries ? `, e ${r.entries} despesa${r.entries > 1 ? 's' : ''} que já tinha${r.entries > 1 ? 'm' : ''} terminado` : ''}` : 'Nada para excluir');
+  }
+  // Na abertura do app: se há arquivadas há mais de um mês, pergunta o que fazer.
+  function checkCleanup() {
+    const c = state.finance.cleanup;
+    if (c.never) return;
+    if (c.snoozeUntil && todayISO() < c.snoozeUntil) return;
+    const n = cleanable().length;
+    if (!n) return;
+    $('cleanText').textContent = `${n === 1 ? 'Há 1 conta paga e arquivada' : `Há ${n} contas pagas e arquivadas`} há mais de um mês. O que você quer fazer?`;
+    $('cleanLaterNote').textContent = `Pergunto de novo em ${dateBR(addDaysISO(todayISO(), 15))}.`;
+    openSheet($('cleanSheet'));
+  }
+  $('cleanNow').addEventListener('click', doCleanup);
+  $('cleanLater').addEventListener('click', () => {
+    state.finance.cleanup.snoozeUntil = addDaysISO(todayISO(), 15);
+    markChanged();
+    closeSheet();
+    toast(`Combinado. Pergunto de novo em ${dateBR(state.finance.cleanup.snoozeUntil)}.`);
+  });
+  $('cleanNever').addEventListener('click', () => {
+    state.finance.cleanup.never = true;
+    markChanged();
+    closeSheet();
+    toast('Aviso desligado. Dá para religar em Ajustes.');
+  });
+
+  $('finance').addEventListener('click', e => {
+    const add = e.target.closest('[data-fin-add]');
+    if (add) { openEntry(null, add.dataset.finAdd || null); return; }
+    const row = e.target.closest('[data-fin-id]');
+    if (row) { openEntry(row.dataset.finId); return; }
+    const it = e.target.closest('[data-item]');
+    if (it) { openItem(it.dataset.item); return; }
+    const payBtn = e.target.closest('[data-pay]');
+    if (payBtn) {
+      const f = state.finance;
+      const id = payBtn.dataset.pay;
+      if (f.paid[id]) { delete f.paid[id]; toast('Pagamento desfeito'); }
+      else { f.paid[id] = todayISO(); toast('Marcada como paga'); }
+      markChanged();
+      renderFinance();
+      return;
+    }
+    const tabBtn = e.target.closest('[data-bill-tab]');
+    if (tabBtn) { billTab = tabBtn.dataset.billTab; renderFinance(); return; }
+    if (e.target.closest('[data-clean-now]')) { doCleanup(); return; }
+    const viewBtn = e.target.closest('[data-fin-view]');
+    if (viewBtn) { finView = viewBtn.dataset.finView; renderFinance(); return; }
+    const acctAdd = e.target.closest('[data-acct-add]');
+    if (acctAdd) { openAcct(acctAdd.dataset.acctAdd, null, acctAdd.dataset.bank || null); return; }
+    const cardRow = e.target.closest('[data-card-id]');
+    if (cardRow) { openAcct('card', cardRow.dataset.cardId); return; }
+    const bankRow = e.target.closest('[data-bank-id]');
+    if (bankRow) { openAcct('bank', bankRow.dataset.bankId); return; }
+    const freqBtn = e.target.closest('[data-pay-freq]');
+    if (freqBtn) {
+      const f = state.finance;
+      const to = freqBtn.dataset.payFreq;
+      if (f.payFrequency === to) return;
+      // Ao trocar, o total do mês continua o mesmo: dividido ao meio, ou somado de volta.
+      if (to === 'quinzenal' && f.netHalves[0] === null && f.netHalves[1] === null && f.netSalary !== null) {
+        const half = round2(f.netSalary / 2);
+        f.netHalves = [half, round2(f.netSalary - half)];
+      }
+      f.payFrequency = to;
+      f.netSalary = netMonthly();
+      markChanged();
+      renderFinance();
+      if (to === 'quinzenal' && f.netSalary !== null) toast('Dividi o líquido ao meio. Ajuste com os valores do seu holerite.');
+      return;
+    }
+    const halfBtn = e.target.closest('[data-pay-half]');
+    if (halfBtn) {
+      state.finance.payHalf = Number(halfBtn.dataset.payHalf) === 1 ? 1 : 2;
+      markChanged();
+      renderFinance();
+      return;
+    }
+    if (e.target.closest('[data-fin-source]')) {
+      ST().budget.source = 'financas';
+      markChanged();
+      renderFinance();
+      toast(`Orçamento das compras: ${pctFmt.format(ST().budget.share)}% da sobra de cada mês`);
+    }
+  });
+  $('finance').addEventListener('change', e => {
+    const t = e.target;
+    if (!t.dataset.fin && t.dataset.finHalf === undefined) return;
+    const raw = t.value.trim();
+    const v = raw ? toNum(raw) : null;
+    const errEl = $('finance').querySelector('[data-fin-err]');
+    if (raw && (v === null || v < 0)) { errEl.textContent = 'Informe um valor, como 5.200 ou 4.380,55, ou deixe vazio.'; return; }
+    errEl.textContent = '';
+    const f = state.finance;
+    if (t.dataset.fin) f[t.dataset.fin] = v;
+    else { f.netHalves[Number(t.dataset.finHalf)] = v; f.netSalary = netMonthly(); }
+    markChanged();
+    renderFinance();
+    const net = netMonthly();
+    if (f.grossSalary !== null && net !== null && net > f.grossSalary) toast('O líquido ficou maior que o bruto. Confira os valores.');
+  });
+  $('finYear').addEventListener('change', e => { finYear = Number(e.target.value); renderFinance(); });
+
 
   // ─────────────────────────────────────────────────────────
   // Ajustes
@@ -742,8 +1815,43 @@
     </section>`;
   }
   const setRow = (label, hint, control) => `<div class="set-row"><div class="set-l"><span>${label}</span>${hint ? `<small>${hint}</small>` : ''}</div><div class="set-c">${control}</div></div>`;
-  const moneyInput = (attr, val, ph = '') => `<div class="money"><span>R$</span><input ${attr} inputmode="decimal" autocomplete="off" value="${esc(priceToInput(val))}" placeholder="${ph}"></div>`;
+  const moneyInput = (attr, val, ph = '') => `<div class="money"><span>R$</span><input ${attr} inputmode="numeric" autocomplete="off" value="${esc(priceToInput(val))}" placeholder="${ph}"></div>`;
   const toggle = (attr, on, label) => `<label class="switch"><input type="checkbox" ${attr}${on ? ' checked' : ''}><span class="track"><span class="thumb"></span></span><span class="sr">${label}</span></label>`;
+
+  function sharePreview() {
+    const y = ST().baseYear;
+    const f = financeMonth(y, 1);
+    if (f.net === null) return 'Preencha o salário líquido na aba Finanças para o orçamento sair da sobra.';
+    const base = monthBudgetBase(y, 1);
+    return `Em janeiro de ${y}: sobra de ${money(f.balance)}, ${money(base)} para as compras.`;
+  }
+
+  // Uma linha por exceção. O cálculo aparece como sugestão: quem decide é a pessoa.
+  function excRows() {
+    const list = [...ST().budget.exceptions].sort((a, b) => a.month.localeCompare(b.month) || EXC_ORDER.indexOf(a.type) - EXC_ORDER.indexOf(b.type));
+    return list.map(e => {
+      const p = EXC_PRESETS[e.type];
+      const calc = excCalc(e.type);
+      const shown = e.auto && calc !== null ? calc : e.value;
+      return `<li class="exc-row" data-exc="${esc(e.id)}">
+        <div class="exc-top"><span class="exc-name">${p.label}${p.mode === 'define' ? '' : ' <small>soma ao mês</small>'}</span>
+          <button type="button" class="x-btn" data-exc-del aria-label="Remover ${esc(p.label)}">×</button></div>
+        <div class="exc-fields">
+          <input type="month" data-exc-month value="${e.month}" aria-label="Mês">
+          ${moneyInput(`data-exc-val aria-label="Valor de ${esc(p.label)}"`, shown, p.calc ? 'calculado' : '0,00')}
+        </div>
+        <p class="exc-hint">${excHint(e)}</p>
+      </li>`;
+    }).join('');
+  }
+  function excHint(e) {
+    const p = EXC_PRESETS[e.type];
+    if (!p.calc) return esc(p.note || (e.value ? 'Valor informado por você.' : 'Digite o valor que espera receber.'));
+    const calc = excCalc(e.type);
+    if (calc === null) return `${esc(p.note)} Preencha o salário na aba Finanças para o app calcular.`;
+    if (e.auto) return `Calculado pelo app: ${money(calc)}. ${esc(p.note)} Se o valor real for outro, é só digitar.`;
+    return `Você ajustou o valor. O cálculo dá ${money(calc)}. <button type="button" class="link inline" data-exc-auto>Usar o calculado</button>`;
+  }
 
   function renderSettings() {
     const s = ST();
@@ -755,19 +1863,13 @@
         <span class="dot" style="background:${tierColor(idx)}"></span>
         <input data-tier-key value="${esc(t.key)}" aria-label="Nome da faixa ${idx + 1}" maxlength="12">
         ${last ? `<span class="tier-fixed">a partir de ${money(s.secondaryLimit)}<small>o limite dos secundários</small></span>`
-               : `<div class="money"><span>R$</span><input data-tier-min inputmode="decimal" autocomplete="off" value="${esc(priceToInput(t.min))}" aria-label="Valor inicial da faixa ${esc(t.key)}"></div>`}
+               : `<div class="money"><span>R$</span><input data-tier-min inputmode="numeric" autocomplete="off" value="${esc(priceToInput(t.min))}" aria-label="Valor inicial da faixa ${esc(t.key)}"></div>`}
         <span class="tier-count num">${countLabel(count)}</span>
         <button type="button" class="x-btn" data-tier-del aria-label="Remover faixa ${esc(t.key)}"${s.tiers.length <= 2 ? ' disabled' : ''}>×</button>
       </li>`;
     }).join('');
 
-    const ov = Object.entries(s.budget.overrides).sort(([a], [b]) => a.localeCompare(b));
-    const ovRows = ov.map(([k, v]) => `<li class="ov-row" data-month="${k}">
-        <input type="month" data-ov-month value="${k}" aria-label="Mês da exceção">
-        ${moneyInput('data-ov-val aria-label="Orçamento do mês"', v)}
-        <button type="button" class="x-btn" data-ov-del aria-label="Remover exceção">×</button>
-      </li>`).join('');
-
+    const b = s.budget;
     $('settings').innerHTML = [
       settingsCard('plano', 'Plano', 'Todo item precisa de um ano. O ano base é o que aparece sugerido.',
         setRow('Ano base', 'Usado em itens novos e em listas antigas importadas sem prazo.',
@@ -788,17 +1890,29 @@
           `<div class="stack"><input data-urg="${k}" data-part="label" value="${esc(s.urgency[k].label)}" maxlength="24" aria-label="Nome"><input data-urg="${k}" data-part="desc" value="${esc(s.urgency[k].desc)}" maxlength="140" placeholder="Descrição" aria-label="Descrição"></div>`)).join('')),
 
       settingsCard('orcamento', 'Orçamento',
-        'Tudo opcional. Sem orçamento, o painel mostra só o que foi previsto e gasto.',
-        setRow('Por mês', 'Vale para todo mês que não tiver exceção.', moneyInput('data-set="budget.monthly"', s.budget.monthly, 'sem limite')) +
-        setRow('Por ano', 'Teto do ano. Cobre também os itens sem mês. Vazio: soma dos meses.', moneyInput('data-set="budget.annual"', s.budget.annual, 'sem limite')) +
-        setRow('Sobra acumula', 'O que sobrar de um mês passa para o seguinte.', toggle('data-set="budget.carryOver"', s.budget.carryOver, 'Sobra acumula')) +
+        'Tudo opcional. Sem orçamento, o painel mostra só o que foi previsto e gasto. Parcelas de compras saem do orçamento dos meses em que caem.',
+        setRow('De onde vem', b.source === 'financas' ? 'A sobra de cada mês na aba Finanças: líquido e extras menos as despesas.' : 'Um valor fixo, igual todo mês.',
+          `<div class="mini-seg" role="radiogroup" aria-label="De onde vem o orçamento">
+            <button type="button" role="radio" data-source="manual" aria-checked="${b.source === 'manual'}">Valor fixo</button>
+            <button type="button" role="radio" data-source="financas" aria-checked="${b.source === 'financas'}">Sobra das finanças</button>
+          </div>`) +
+        (b.source === 'manual'
+          ? setRow('Por mês', 'Vale para todo mês que não tiver exceção.', moneyInput('data-set="budget.monthly"', b.monthly, 'sem limite'))
+          : setRow('Parte da sobra', 'Quanto da sobra de cada mês vai para as compras. O resto fica livre.',
+              `<div class="pct"><input data-set="budget.share" inputmode="decimal" autocomplete="off" value="${esc(pctToInput(b.share))}" aria-label="Porcentagem da sobra"><span>%</span></div>`) +
+            `<p class="set-preview" data-share-preview>${sharePreview()}</p>`) +
+        setRow('Por ano', 'Teto do ano. Cobre também os itens sem mês. Vazio: soma dos meses.', moneyInput('data-set="budget.annual"', b.annual, 'sem limite')) +
+        setRow('Sobra acumula', 'O que sobrar de um mês passa para o seguinte.', toggle('data-set="budget.carryOver"', b.carryOver, 'Sobra acumula')) +
         `<div class="sub-block"><p class="lbl">Exceções por mês</p>
-          ${ov.length ? `<ul class="ov-list">${ovRows}</ul>` : '<p class="set-preview">Nenhuma. Use para meses com mais ou menos dinheiro, como o do 13º.</p>'}
-          <button type="button" class="ghost small" data-ov-add>Adicionar exceção</button></div>`),
+          ${b.exceptions.length ? `<ul class="exc-list">${excRows()}</ul>` : '<p class="set-preview">Nenhuma. Use para meses com dinheiro a mais ou a menos.</p>'}
+          <p class="lbl add-lbl">Adicionar</p>
+          <div class="preset-chips">${EXC_ORDER.map(k => `<button type="button" class="fchip" data-exc-add="${k}">${EXC_PRESETS[k].label}</button>`).join('')}</div>
+        </div>`),
 
       settingsCard('dados', 'Dados neste aparelho',
         'A lista pode ficar guardada no navegador deste aparelho, para abrir já preenchida e funcionar sem internet. O JSON exportado continua sendo o backup.',
-        setRow('Guardar neste aparelho', canStore ? '' : 'Este navegador não permite guardar dados (navegação privada?).', toggle(`data-set="storeLocally"${canStore ? '' : ' disabled'}`, s.storeLocally && canStore, 'Guardar neste aparelho')),
+        setRow('Guardar neste aparelho', canStore ? '' : 'Este navegador não permite guardar dados (navegação privada?).', toggle(`data-set="storeLocally"${canStore ? '' : ' disabled'}`, s.storeLocally && canStore, 'Guardar neste aparelho')) +
+        setRow('Avisar sobre contas arquivadas', 'Ao abrir o app, pergunta se quer excluir as contas pagas e arquivadas há mais de um mês.', toggle('data-set="cleanupAsk"', !state.finance.cleanup.never, 'Avisar sobre contas arquivadas')),
         { reset: false })
     ].join('');
   }
@@ -861,8 +1975,17 @@
         const v = raw ? toNum(raw) : null;
         if (raw && (v === null || v < 0)) { setErr(sec, 'Informe um valor, como 800 ou 1.500,00, ou deixe vazio.'); return; }
         s.budget[path.split('.')[1]] = v;
+      } else if (path === 'budget.share') {
+        const v = toNum(t.value);
+        if (v === null || v < 0 || v > 100) { setErr(sec, 'Use uma porcentagem de 0 a 100.'); return; }
+        s.budget.share = v;
+        const pv = $('settings').querySelector('[data-share-preview]');
+        if (pv) pv.textContent = sharePreview();
       } else if (path === 'budget.carryOver') {
         s.budget.carryOver = t.checked;
+      } else if (path === 'cleanupAsk') {
+        state.finance.cleanup.never = !t.checked;
+        if (t.checked) state.finance.cleanup.snoozeUntil = null;
       } else if (path === 'storeLocally') {
         s.storeLocally = t.checked;
         persist();
@@ -892,18 +2015,23 @@
       return;
     }
 
-    if (t.matches('[data-ov-month], [data-ov-val]')) {
-      const rows = [...$('settings').querySelectorAll('.ov-row')];
-      const next = {};
-      for (const row of rows) {
-        const k = row.querySelector('[data-ov-month]').value;
-        const v = toNum(row.querySelector('[data-ov-val]').value);
-        if (!/^\d{4}-\d{2}$/.test(k)) { setErr('orcamento', 'Escolha o mês de cada exceção.'); return; }
-        if (v === null || v < 0) { setErr('orcamento', 'Informe o valor de cada exceção.'); return; }
-        if (next[k] !== undefined) { setErr('orcamento', 'Há duas exceções para o mesmo mês.'); return; }
-        next[k] = v;
+    const excRow = t.closest('.exc-row');
+    if (excRow) {
+      const ex = s.budget.exceptions.find(x => x.id === excRow.dataset.exc);
+      if (!ex) return;
+      if (t.matches('[data-exc-month]')) {
+        if (!isMonthKey(t.value)) { setErr('orcamento', 'Escolha o mês da exceção.'); return; }
+        const clash = EXC_PRESETS[ex.type].mode === 'define' && s.budget.exceptions.some(x => x !== ex && x.month === t.value && EXC_PRESETS[x.type].mode === 'define');
+        if (clash) { setErr('orcamento', 'Já existe um orçamento fixo para esse mês.'); return; }
+        ex.month = t.value;
+      } else if (t.matches('[data-exc-val]')) {
+        const v = toNum(t.value);
+        if (v === null || v < 0) { setErr('orcamento', 'Informe o valor da exceção, como 1.500 ou 2.300,50.'); return; }
+        const calc = excCalc(ex.type);
+        ex.value = v;
+        ex.auto = calc !== null && Math.abs(calc - v) < 0.005;
+        excRow.querySelector('.exc-hint').innerHTML = excHint(ex);
       }
-      s.budget.overrides = next;
       afterSettings('orcamento');
     }
   }
@@ -956,19 +2084,42 @@
       afterSettings('faixas', { rerenderSettings: true });
       return;
     }
-    if (e.target.closest('[data-ov-add]')) {
-      let y = ST().baseYear, m = 12;
-      while (s.budget.overrides[monthKey(y, m)] !== undefined && m > 1) m--;
-      s.budget.overrides[monthKey(y, m)] = s.budget.monthly || 0;
+    const src = e.target.closest('[data-source]');
+    if (src) {
+      if (s.budget.source === src.dataset.source) return;
+      s.budget.source = src.dataset.source;
       afterSettings('orcamento', { rerenderSettings: true });
-      const rows = $('settings').querySelectorAll('.ov-row');
-      const row = [...rows].find(r => r.dataset.month === monthKey(y, m));
-      if (row) row.querySelector('[data-ov-val]').focus();
       return;
     }
-    const ovDel = e.target.closest('[data-ov-del]');
-    if (ovDel) {
-      delete s.budget.overrides[ovDel.closest('.ov-row').dataset.month];
+    const add = e.target.closest('[data-exc-add]');
+    if (add) {
+      const type = add.dataset.excAdd;
+      const p = EXC_PRESETS[type];
+      const y = s.baseYear;
+      // Mês sugerido: o do próprio tipo (13º em nov e dez) ou o primeiro mês livre do ano base.
+      let m = p.month || 1;
+      if (!p.month) while (m < 12 && s.budget.exceptions.some(x => x.type === type && x.month === monthKey(y, m))) m++;
+      if (p.mode === 'define') while (m < 12 && s.budget.exceptions.some(x => x.month === monthKey(y, m) && EXC_PRESETS[x.type].mode === 'define')) m++;
+      const calc = excCalc(type);
+      const ex = { id: uid(), type, month: monthKey(y, m), value: calc !== null ? calc : (p.mode === 'define' ? (s.budget.monthly || 0) : 0), auto: calc !== null };
+      s.budget.exceptions.push(ex);
+      afterSettings('orcamento', { rerenderSettings: true });
+      const row = $('settings').querySelector(`.exc-row[data-exc="${ex.id}"]`);
+      if (row) row.querySelector(p.month ? '[data-exc-val]' : '[data-exc-month]').focus();
+      toast(calc !== null ? `${p.label}: ${money(calc)}, calculado pelo app` : `${p.label} adicionado`);
+      return;
+    }
+    const autoBtn = e.target.closest('[data-exc-auto]');
+    if (autoBtn) {
+      const ex = s.budget.exceptions.find(x => x.id === autoBtn.closest('.exc-row').dataset.exc);
+      if (ex) { ex.auto = true; ex.value = excCalc(ex.type); }
+      afterSettings('orcamento', { rerenderSettings: true });
+      return;
+    }
+    const excDel = e.target.closest('[data-exc-del]');
+    if (excDel) {
+      const id = excDel.closest('.exc-row').dataset.exc;
+      s.budget.exceptions = s.budget.exceptions.filter(x => x.id !== id);
       afterSettings('orcamento', { rerenderSettings: true });
     }
   }
@@ -977,11 +2128,12 @@
   // Abas principais
   // ─────────────────────────────────────────────────────────
 
-  const TABS = ['itens', 'agenda', 'painel', 'ajustes'];
+  const TABS = ['itens', 'agenda', 'painel', 'financas', 'ajustes'];
   function renderTab() {
     if (tab === 'itens') renderItens();
     else if (tab === 'agenda') renderAgenda();
     else if (tab === 'painel') renderPanel();
+    else if (tab === 'financas') renderFinance();
     else renderSettings();
     renderBackup();
   }
@@ -1039,6 +2191,8 @@
   const fName = $('fName'), fPrice = $('fPrice'), fCat = $('fCat'), fNewCat = $('fNewCat');
   const fYear = $('fYear'), fMonth = $('fMonth'), fHalf = $('fHalf');
   const fPaid = $('fPaid'), fPaidAt = $('fPaidAt'), fKeepMain = $('fKeepMain');
+  const fPayMethod = $('fPayMethod'), fPayN = $('fPayN'), fPayRate = $('fPayRate'), fPayUnit = $('fPayUnit');
+  const fPayDown = $('fPayDown'), fPayFirst = $('fPayFirst');
 
   function refreshUrgencyOpts() {
     const checked = (document.querySelector('input[name="urg"]:checked') || {}).value || 'media';
@@ -1046,6 +2200,7 @@
   }
   $('statusOpts').innerHTML = STATUS.map(s => `<label style="--c: ${s.color}"><input type="radio" name="status" value="${s.key}"><span><i></i>${s.label}</span></label>`).join('');
   fMonth.innerHTML = '<option value="">Mês</option>' + MONTHS.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('');
+  fPayMethod.innerHTML = '<option value="">À vista</option>' + PAY_METHODS.map(p => `<option value="${p.key}">${p.label}</option>`).join('');
   $('sortAll').innerHTML = SORT_OPTIONS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
   $('statusFilter').innerHTML = STATUS.map(s => `<button type="button" class="fchip" data-status="${s.key}" aria-pressed="${filters.statuses.has(s.key)}" style="--c:${s.color}"><i></i>${s.label}</button>`).join('');
 
@@ -1110,8 +2265,55 @@
     };
     $('statusHint').textContent = hints[st];
     updateDiffHint();
+    updatePayHint();
   }
   $('statusOpts').addEventListener('change', updateStatusUI);
+
+  // Lê o pagamento do formulário. Retorna { payment } ou { error, el }.
+  function readPayment(principal) {
+    const method = fPayMethod.value;
+    if (!method) return { payment: null };
+    const n = Number(fPayN.value);
+    if (!Number.isInteger(n) || n < 2 || n > 420) return { error: 'Informe o número de parcelas (de 2 a 420).', el: fPayN };
+    const rate = fPayRate.value.trim() ? toNum(fPayRate.value) : 0;
+    if (rate === null || rate < 0 || rate > 100) return { error: 'Informe os juros em %, como 1,99. Sem juros, deixe vazio.', el: fPayRate };
+    const down = fPayDown.value.trim() ? toNum(fPayDown.value) : 0;
+    if (down === null || down < 0) return { error: 'Informe a entrada, ou deixe vazio.', el: fPayDown };
+    if (isFinite(principal) && down >= principal) return { error: 'A entrada precisa ser menor que o valor da compra.', el: fPayDown };
+    return { payment: { method, n, rate, rateUnit: fPayUnit.value === 'aa' ? 'aa' : 'am', down, firstOffset: fPayFirst.value === '0' ? 0 : 1, cardId: method === 'cartao' ? ($('fPayCard').value || null) : null } };
+  }
+
+  function updatePayHint() {
+    const box = $('payBox'), hint = $('payHint');
+    box.hidden = !fPayMethod.value;
+    $('payCardBox').hidden = fPayMethod.value !== 'cartao' || !state.finance.cards.length;
+    if (!fPayMethod.value) { hint.textContent = ''; return; }
+    const bought = currentStatus() === 'comprado';
+    const principal = parsePrice(bought && fPaid.value ? fPaid.value : fPrice.value);
+    const r = readPayment(principal);
+    if (!isFinite(principal) || principal <= 0) { hint.textContent = 'Informe o preço para ver o valor das parcelas.'; return; }
+    if (r.error) { hint.textContent = r.error; return; }
+    const pi = payInfo({ payment: r.payment }, principal);
+    let when = '';
+    const startKey = bought ? (fPaidAt.value || '').slice(0, 7) : (fMonth.value ? monthKey(Number(fYear.value), Number(fMonth.value)) : '');
+    if (isMonthKey(startKey)) {
+      const a = keyPlus(startKey, r.payment.firstOffset), z = keyPlus(startKey, r.payment.firstOffset + r.payment.n - 1);
+      when = ` Parcelas de ${keyLabel(a)} a ${keyLabel(z)}.`;
+    } else if (!bought) when = ' Escolha o mês do prazo: as parcelas contam a partir dele.';
+    const head = pi.down ? `Entrada de ${money(pi.down)} + ${pi.n}× de ${money(pi.pmt)}.` : `${pi.n}× de ${money(pi.pmt)}.`;
+    hint.textContent = `${head} Total ${money(pi.total)}${pi.interest ? `, sendo ${money(pi.interest)} de juros` : ', sem juros'}.${when}`;
+  }
+
+  fPayMethod.addEventListener('change', () => {
+    const m = PAY_MAP[fPayMethod.value];
+    if (m && !fPayN.value) fPayN.value = m.n;
+    if (m) fPayFirst.value = String(m.firstOffset);
+    updatePayHint();
+    if (m) setTimeout(() => fPayN.focus({ preventScroll: true }), 40);
+  });
+  [fPayN, fPayRate, fPayUnit, fPayDown, fPayFirst, fPrice, fPaid, fPaidAt, fYear, fMonth].forEach(el => {
+    el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', updatePayHint);
+  });
 
   function fillCategories(selected) {
     const opts = state.categories.map(c => `<option value="${esc(c)}">${esc(c)}</option>`);
@@ -1150,8 +2352,17 @@
     document.querySelectorAll('input[name="status"]').forEach(r => { r.checked = r.value === st; });
     fPaid.value = item && item.paid !== null ? priceToInput(item.paid) : '';
     fPaidAt.value = item && item.paidAt ? item.paidAt : '';
+    const pay = item && item.payment;
+    fPayMethod.value = pay ? pay.method : '';
+    fPayN.value = pay ? pay.n : '';
+    fPayRate.value = pay && pay.rate ? pctToInput(pay.rate) : '';
+    fPayUnit.value = pay ? pay.rateUnit : 'am';
+    fPayDown.value = pay && pay.down ? priceToInput(pay.down) : '';
+    fPayFirst.value = pay ? String(pay.firstOffset) : '1';
+    fillCardSelect($('fPayCard'), pay ? pay.cardId : null, 'Sem vincular a um cartão');
     updatePriceHints();
     updateStatusUI();
+    updatePayHint();
     openSheet($('itemSheet'), item ? $('itemSheet') : fName);
   }
 
@@ -1192,9 +2403,13 @@
       paidAt = fPaidAt.value;
       if (!/^\d{4}-\d{2}-\d{2}$/.test(paidAt)) return err('Informe a data da compra.', fPaidAt);
     }
+    const pr = readPayment(status === 'comprado' ? paid : price);
+    if (pr.error) return err(pr.error, pr.el);
+    const payment = status === 'descartado' ? (editing ? editing.payment || null : null) : pr.payment;
+    if (payment && PENDING.has(status) && !month) return err('Para parcelar, escolha o mês do prazo: as parcelas contam a partir dele.', fMonth);
     ensureCategory(category);
 
-    const data = { name, price, category, urgency, year, month, half, status, paid, paidAt, keepMain };
+    const data = { name, price, category, urgency, year, month, half, status, paid, paidAt, keepMain, payment };
     let id = editing && editing.id;
     if (id) Object.assign(state.items.find(i => i.id === id), data);
     else { id = uid(); state.items.push({ id, ...data }); }
@@ -1237,27 +2452,95 @@
   // Exportar e importar
   // ─────────────────────────────────────────────────────────
 
-  // Versão 2: prazo, status, compra e ajustes. tier e secondary vão só para leitura.
+  // Versão 3: prazo, status, compra, pagamento, finanças e ajustes. tier e secondary vão só para leitura.
   function exportPayload() {
     return {
       app: 'planned-achievements',
-      version: 2,
+      version: 3,
       exportedAt: new Date().toISOString(),
       total: sum(state.items.filter(i => !isSecondary(i) && i.status !== 'descartado')),
-      settings: clone(ST()),
+      settings: { ...clone(ST()), budget: { ...clone(ST().budget), exceptions: ST().budget.exceptions.map(e => ({ ...e, value: round2(excValue(e)) })) } },
+      finance: clone(state.finance),
       categories: usedCategories(),
       items: state.items.map(i => {
         const t = tierOf(i);
         return {
           id: i.id, name: i.name, price: i.price, category: i.category, urgency: i.urgency,
           year: i.year, month: i.month, half: i.half, status: i.status,
-          paid: i.paid, paidAt: i.paidAt, keepMain: i.keepMain,
+          paid: i.paid, paidAt: i.paidAt, keepMain: i.keepMain, payment: i.payment || null,
           tier: t ? t.key : null, secondary: isSecondary(i)
         };
       })
     };
   }
   const exportText = () => JSON.stringify(exportPayload(), null, 2);
+
+  function cleanPayment(p) {
+    if (!p || typeof p !== 'object' || !PAY_MAP[p.method]) return null;
+    const n = Number(p.n);
+    if (!Number.isInteger(n) || n < 2 || n > 420) return null;
+    const rate = Number(p.rate), down = Number(p.down);
+    return {
+      method: p.method, n,
+      rate: isFinite(rate) && rate >= 0 && rate <= 100 ? rate : 0,
+      rateUnit: p.rateUnit === 'aa' ? 'aa' : 'am',
+      down: isFinite(down) && down > 0 ? down : 0,
+      firstOffset: Number(p.firstOffset) === 0 ? 0 : 1,
+      cardId: p.method === 'cartao' && p.cardId ? String(p.cardId) : null
+    };
+  }
+
+  function cleanFinance(f) {
+    const out = blankFinance();
+    const m = v => (v === null || v === undefined || v === '' || !isFinite(Number(v)) || Number(v) < 0) ? null : Number(v);
+    out.grossSalary = m(f.grossSalary);
+    out.netSalary = m(f.netSalary);
+    out.payFrequency = f.payFrequency === 'quinzenal' ? 'quinzenal' : 'mensal';
+    out.payHalf = Number(f.payHalf) === 1 ? 1 : 2;
+    out.netHalves = Array.isArray(f.netHalves) ? [m(f.netHalves[0]), m(f.netHalves[1])] : [null, null];
+    if (out.payFrequency === 'quinzenal') out.netSalary = netMonthly(out);
+    if (Array.isArray(f.banks)) f.banks.forEach(b => {
+      const name = String(b && b.name || '').trim();
+      if (name) out.banks.push({ id: b.id ? String(b.id) : uid(), name: name.slice(0, 40) });
+    });
+    if (Array.isArray(f.cards)) f.cards.forEach(c => {
+      const name = String(c && c.name || '').trim();
+      const day = Number(c && c.dueDay);
+      if (!name || !Number.isInteger(day) || day < 1 || day > 31) return;
+      out.cards.push({ id: c.id ? String(c.id) : uid(), name: name.slice(0, 40), bankId: out.banks.some(b => b.id === c.bankId) ? c.bankId : null, dueDay: day, limit: m(c.limit) });
+    });
+    const cardIds = new Set(out.cards.map(c => c.id));
+    if (f.paid && typeof f.paid === 'object') Object.entries(f.paid).forEach(([k, v]) => { if (/^\d{4}-\d{2}-\d{2}$/.test(String(v))) out.paid[k] = v; });
+    if (f.cleared && typeof f.cleared === 'object') Object.entries(f.cleared).forEach(([k, v]) => { if (isMonthKey(v)) out.cleared[k] = v; });
+    out.billsFrom = isMonthKey(f.billsFrom) ? f.billsFrom : null;
+    if (f.cleanup && typeof f.cleanup === 'object') out.cleanup = { snoozeUntil: /^\d{4}-\d{2}-\d{2}$/.test(String(f.cleanup.snoozeUntil)) ? f.cleanup.snoozeUntil : null, never: !!f.cleanup.never };
+    if (Array.isArray(f.entries)) f.entries.forEach(e => {
+      if (!e || !FIN_MAP[e.kind]) return;
+      const name = String(e.name || '').trim();
+      const amount = m(e.amount);
+      if (!name || amount === null) return;
+      const shape = FIN_MAP[e.kind].shape;
+      const x = { id: e.id ? String(e.id) : uid(), kind: e.kind, name: name.slice(0, 80), amount, freq: 'mensal', start: null, end: null, month: null, count: null, payMonth: null, n: 1, rate: 0,
+        half: Number(e.half) === 1 ? 1 : Number(e.half) === 2 ? 2 : null, cardId: cardIds.has(e.cardId) ? e.cardId : null,
+        since: /^\d{4}-\d{2}-\d{2}$/.test(String(e.since || '')) ? e.since : null };
+      const n = Number(e.n), rate = Number(e.rate);
+      const split = () => { x.n = Number.isInteger(n) && n >= 1 && n <= 60 ? n : 1; x.rate = x.n > 1 && isFinite(rate) && rate > 0 && rate <= 100 ? rate : 0; };
+      if (shape === 'mes') { if (!isMonthKey(e.month)) return; x.month = e.month; split(); }
+      else if (shape === 'parcelas') {
+        const c = Number(e.count);
+        if (!isMonthKey(e.start) || !Number.isInteger(c) || c < 1) return;
+        x.start = e.start; x.count = c;
+      } else {
+        x.start = isMonthKey(e.start) ? e.start : null;
+        x.end = isMonthKey(e.end) ? e.end : null;
+        if (x.start && x.end && x.end < x.start) x.end = null;
+        const pm = Number(e.payMonth);
+        if (e.freq === 'anual' && Number.isInteger(pm) && pm >= 1 && pm <= 12) { x.freq = 'anual'; x.payMonth = pm; split(); }
+      }
+      out.entries.push(x);
+    });
+    return out;
+  }
 
   function normUrg(v) {
     const s = norm(v || '').trim();
@@ -1302,7 +2585,7 @@
         paidAt = /^\d{4}-\d{2}-\d{2}$/.test(String(raw.paidAt || '')) ? raw.paidAt
           : `${year}-${String(month || 1).padStart(2, '0')}-01`;
       }
-      return { id, name, price, category, urgency: normUrg(raw.urgency ?? raw.urgencia), year, month, half, status, paid, paidAt, keepMain: !!raw.keepMain };
+      return { id, name, price, category, urgency: normUrg(raw.urgency ?? raw.urgencia), year, month, half, status, paid, paidAt, keepMain: !!raw.keepMain, payment: cleanPayment(raw.payment) };
     }).filter(Boolean);
     if (arr.length && !items.length) throw new Error('Nenhum item válido no arquivo. Cada item precisa de nome e preço.');
     const categories = [];
@@ -1310,7 +2593,9 @@
     fromFile.forEach(c => { if (items.some(i => i.category === c) && !categories.includes(c)) categories.push(c); });
     items.forEach(i => { if (!categories.includes(i.category)) categories.push(i.category); });
     if (fromStorage) settings.storeLocally = true;
-    return { categories, items, settings, skipped: arr.length - items.length, noYear, settingsErrors: errors, hadSettings: !!hasSettings };
+    const hasFinance = !!(data && !Array.isArray(data) && data.finance && typeof data.finance === 'object');
+    const finance = hasFinance ? cleanFinance(data.finance) : null;
+    return { categories, items, settings, finance, hasFinance, skipped: arr.length - items.length, noYear, settingsErrors: errors, hadSettings: !!hasSettings };
   }
 
   function updateDataNote() {
@@ -1373,7 +2658,9 @@
       try { data = JSON.parse(text); } catch (_) { throw new Error('Esse arquivo não é um JSON válido.'); }
       const r = normalize(data);
       r.settings.storeLocally = ST().storeLocally; // preferência do aparelho, não do arquivo
-      state = { categories: r.categories, items: r.items, settings: r.settings };
+      // Arquivos antigos não têm finanças: aí as do aparelho continuam valendo.
+      state = { categories: r.categories, items: r.items, settings: r.settings, finance: r.hasFinance ? r.finance : state.finance };
+      if (!state.finance.billsFrom) state.finance.billsFrom = todayKey();
       collapsed.clear();
       blockOpts.clear();
       dirty = false;
@@ -1385,6 +2672,7 @@
       if (r.skipped) parts.push(`${r.skipped} ignorado(s)`);
       if (r.noYear) parts.push(`${r.noYear} sem prazo receberam ${r.settings.baseYear}`);
       if (r.settingsErrors.length) parts.push(`ajustes inválidos voltaram ao padrão (${r.settingsErrors.join(', ')})`);
+      if (!r.hasFinance && (netMonthly() !== null || state.finance.entries.length)) parts.push('o arquivo não tinha finanças, as deste aparelho foram mantidas');
       toast(parts.join('. '));
     } catch (err) {
       toast(err.message);
@@ -1549,7 +2837,9 @@
   // ─────────────────────────────────────────────────────────
 
   loadStored();
+  if (!state.finance.billsFrom) { state.finance.billsFrom = todayKey(); persist(); }
   refreshUrgencyOpts();
   syncFilterControls();
   setTab(location.hash.slice(1) || 'itens', { push: false });
+  setTimeout(checkCleanup, 600);
 })();

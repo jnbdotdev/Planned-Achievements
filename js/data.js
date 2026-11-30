@@ -37,12 +37,20 @@ const DEFAULT_SETTINGS = {
     baixa: { label: 'Baixa', desc: 'Sem pressa.' }
   },
 
-  // Orçamento. Tudo opcional: null quer dizer "não definido".
+  // Orçamento das compras. Tudo opcional: null quer dizer "não definido".
   budget: {
-    monthly: null,      // valor padrão de todo mês
+    // 'manual': um valor fixo por mês. 'financas': a sobra do mês na aba Finanças
+    // (líquido + extras - despesas), multiplicada por `share`.
+    source: 'manual',
+    monthly: null,      // valor padrão de todo mês (modo manual)
+    share: 100,         // % da sobra que vai para as compras (modo finanças)
     annual: null,       // teto do ano (cobre também os itens só com o ano)
-    overrides: {},      // exceções por mês, ex.: { '2027-12': 2500 }
-    carryOver: false    // sobra de um mês passa para o seguinte
+    carryOver: false,   // sobra de um mês passa para o seguinte
+
+    // Exceções por mês, ex.: { type: '13-2', month: '2027-12', value: 2600, auto: true }.
+    // Os tipos ficam em EXC_PRESETS, no app.js. Com auto: true o valor acompanha o
+    // cálculo feito a partir do salário; ao digitar outro valor, auto vira false.
+    exceptions: []
   },
 
   // Guarda a lista no navegador deste aparelho (o JSON continua sendo o backup).

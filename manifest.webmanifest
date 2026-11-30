@@ -1,7 +1,7 @@
 {
   "name": "Planned Achievements",
   "short_name": "Planned",
-  "description": "Planejamento de grandes compras: prazo, status, orçamento e economia.",
+  "description": "Planejamento de grandes compras: prazo, status, parcelas, finanças pessoais e orçamento.",
   "lang": "pt-BR",
   "start_url": "./",
   "scope": "./",

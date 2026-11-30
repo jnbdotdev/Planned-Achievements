@@ -1,6 +1,6 @@
 # Planned Achievements
 
-Planejamento de grandes compras. Cada item tem preço previsto, prazo, urgência e status. A página mostra quanto tudo soma, o que precisa ser comprado em cada mês, quanto já saiu do bolso e quanto foi economizado em relação ao previsto.
+Planejamento de grandes compras. Cada item tem preço previsto, prazo, urgência, status e forma de pagamento. A página mostra quanto tudo soma, o que precisa ser comprado em cada mês, quanto já saiu do bolso e quanto foi economizado em relação ao previsto. Com o salário e as despesas preenchidos, ela também diz quanto sobra por mês para as compras.
 
 Compras pequenas (abaixo de R$ 100, por padrão) viram **itens secundários**: ficam separadas dos totais para não banalizar o plano.
 
@@ -9,7 +9,8 @@ Compras pequenas (abaixo de R$ 100, por padrão) viram **itens secundários**: f
 - **Itens:** a lista inteira, numa lista geral ou agrupada por categoria, urgência ou tier (faixa de preço). Busca, ordenação (preço, urgência, prazo, nome) e filtros por status, valor e principais/secundários.
 - **Agenda:** o que falta comprar, por mês e quinzena, com o orçamento de cada mês. Itens com o prazo vencido aparecem primeiro, em **Atrasados**. Itens só com o ano ficam em "sem mês definido".
 - **Painel:** previsto no ano, quanto falta pagar, quanto já foi gasto, quanto foi economizado ou pago a mais, o orçamento mês a mês e a comparação previsto × pago de cada compra. Os secundários aparecem à parte.
-- **Ajustes:** ano base, limite dos secundários, faixas de preço, nomes da urgência, orçamento (mensal, anual, exceções por mês e sobra acumulada) e se a lista fica guardada no aparelho.
+- **Finanças:** salário, despesas, um resumo das despesas do ano e quanto sobra em cada mês. Compras parceladas da lista aparecem ali também, marcadas como "do plano".
+- **Ajustes:** ano base, limite dos secundários, faixas de preço, nomes da urgência, orçamento e se a lista fica guardada no aparelho.
 
 ## Cada item
 
@@ -21,16 +22,63 @@ Compras pequenas (abaixo de R$ 100, por padrão) viram **itens secundários**: f
 | Status | sim | Planejado, Aprovado, Adiado, Comprado ou Descartado. Adiar exige um prazo posterior ao atual. |
 | Valor pago e data da compra | se Comprado | A diferença para o previsto é calculada, não guardada. |
 | Manter como principal | não | Só aparece para itens abaixo do limite dos secundários. |
+| Pagamento | não | À vista, cartão, financiamento, carnê ou outro parcelamento, com número de parcelas, juros (ao mês ou ao ano), entrada e quando cai a 1ª parcela. Parcelar exige o mês do prazo. |
 
 Tier e "secundário" também são calculados: saem do preço previsto e dos ajustes.
+
+## Finanças
+
+**Salário.** O bruto é sempre mensal e serve para estimar 13º e férias. O líquido pode ser:
+
+- **Mensal:** um valor só, e você diz se ele cai na 1ª ou na 2ª quinzena. Com o salário na 2ª, a agenda avisa quando uma compra está marcada para antes dele.
+- **Quinzenal:** um valor para cada quinzena, como adiantamento e saldo. O total do mês é a soma dos dois.
+
+**Despesas.** Custos fixos, débitos recorrentes, assinaturas, parcelamentos em andamento, débitos extraordinários e dívidas.
+
+- Fixos, recorrentes e assinaturas podem ser **mensais** ou **anuais**. As anuais têm o mês em que você paga e podem ser parceladas, com ou sem juros. Um IPVA de dezembro em 3× cai em dezembro, janeiro e fevereiro.
+- Extraordinários e dívidas caem num mês só, mas também aceitam parcelas.
+- Cada despesa mostra quanto custa no ano escolhido, e cada tipo mostra o total.
+
+**Resumo das despesas.** Total do ano, média por mês, quanto é fixo todo mês, quanto é anual e quanto é parcela ou pontual. Mostra também o peso de cada tipo e as cinco maiores despesas do ano. As parcelas de compras do plano ficam fora desse total, porque saem do orçamento das compras.
+
+**Valores.** Nos campos de dinheiro os centavos entram sozinhos: digitar 1, 5, 0, 0, 0, 0 dá R$ 1.500,00, como numa maquininha. Todo valor aparece com duas casas.
+
+**Quinzenas.** Toda despesa pode ter a quinzena do vencimento. Na visão "Quinzenas" do mês a mês aparece, para cada metade do mês, o que entra, o que sai (despesas e compras do plano) e o que fica. A 1ª quinzena começa com o que sobrou do mês anterior, porque quem recebe no fim do mês paga as contas do começo do mês seguinte com esse dinheiro. O app avisa quando falta dinheiro na 1ª.
+
+**Bancos e cartões.** Cadastre os bancos e os cartões de cada um, com o dia do vencimento e, se quiser, o limite. Despesas, parcelamentos, dívidas e compras parceladas do plano podem ser vinculados a um cartão. Tudo o que cai num cartão no mês vira uma fatura, que vence no dia dele. Para cada cartão o app mostra a fatura do mês e quanto do limite já está comprometido com parcelas futuras.
+
+## Contas a pagar
+
+Faturas dos cartões e, fora deles, parcelamentos, dívidas, extraordinários e despesas anuais aparecem em **Contas a pagar**, separadas em a vencer, atrasadas e arquivadas. Contas mensais fora de cartão, como aluguel e luz, ficam só no orçamento.
+
+- Conta marcada como paga é **arquivada** sozinha quando o vencimento passa.
+- Conta que venceu sem estar marcada fica **atrasada**.
+- O acompanhamento começa no mês em que esta versão foi aberta pela primeira vez, e uma conta recorrente nova só gera cobrança a partir do cadastro. Sem isso, uma assinatura antiga já nasceria com meses de atraso.
+
+Ao abrir, se houver contas arquivadas há mais de um mês, o app pergunta o que fazer: **excluir** as arquivadas, **adiar** a pergunta por 15 dias ou **não mostrar mais** o aviso. A exclusão apaga o registro de pagamento dessas contas, e parcelamentos e dívidas que já terminaram saem da lista. Despesas que continuam, como uma assinatura, ficam. As contas de uma mesma origem saem em ordem: se a fatura de janeiro de um cartão ainda está atrasada, a de fevereiro espera. O aviso pode ser religado em **Ajustes → Dados neste aparelho**, e a exclusão também pode ser feita à mão na aba Arquivadas.
+
+## Orçamento e parcelas
+
+O orçamento das compras pode ser um **valor fixo** por mês ou a **sobra das finanças**: o líquido mais os extras do mês, menos as despesas. No segundo caso dá para reservar só uma parte da sobra, por exemplo 50%.
+
+Uma compra parcelada não pesa inteira no mês da compra. No mês dela entram só a entrada e, se for o caso, a 1ª parcela. As outras parcelas saem do orçamento dos meses em que caem. O valor da parcela segue a tabela Price, a mesma de financiamentos e cartões com juros.
+
+As **exceções por mês** cobrem os meses diferentes. Algumas o app calcula sozinho a partir do salário:
+
+- **13º, 1ª parcela** (novembro): metade do bruto, sem descontos.
+- **13º, 2ª parcela** (dezembro): o restante, já com descontos.
+- **Férias**: o terço adicional, que é o dinheiro a mais de verdade.
+- **Venda de 10 dias de férias**: 10 dias de salário mais o terço sobre eles, sem INSS e sem IR.
+
+Os descontos são estimados pela proporção entre o seu líquido e o seu bruto. É uma aproximação: se o holerite vier diferente, digite o valor real. A exceção passa a usar o seu número, e dá para voltar ao calculado a qualquer momento. PLR, restituição do IR e outros extras são digitados à mão. "Orçamento fixo do mês" substitui o orçamento daquele mês.
 
 ## Onde ficam os seus dados
 
 Por padrão, a lista fica guardada no navegador do próprio aparelho, para abrir já preenchida e funcionar sem internet. Dá para desligar isso em **Ajustes → Dados neste aparelho**.
 
-O JSON exportado pelo menu (☰) é o **backup** e o jeito de levar a lista para outro aparelho. Ele leva os itens e os seus ajustes. Enquanto houver mudança sem backup, aparece um aviso no topo.
+O JSON exportado pelo menu (☰) é o **backup** e o jeito de levar a lista para outro aparelho. Ele leva os itens, as finanças e os seus ajustes. Enquanto houver mudança sem backup, aparece um aviso no topo.
 
-A importação aceita também os arquivos da versão anterior (sem prazo e sem status): os itens recebem o ano base e o status Planejado.
+A importação aceita também os arquivos das versões anteriores. Itens sem prazo recebem o ano base e o status Planejado. As exceções antigas do orçamento viram "Orçamento fixo do mês". Se o arquivo não tiver finanças, as que já estão no aparelho continuam.
 
 ## Instalar como app (offline)
 
@@ -62,4 +110,4 @@ A página abre vazia de propósito. A lista de verdade fica no seu aparelho e no
 
 ## Licença
 
-MIT. Veja o arquivo [LICENSE](LICENSE).
+Todos os direitos reservados. O código está público para consulta, mas copiar, modificar, redistribuir ou usar comercialmente depende de autorização do autor. Veja o arquivo [LICENSE](LICENSE).

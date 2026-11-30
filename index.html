@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#F3F5F8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0E131D" media="(prefers-color-scheme: dark)">
 <title>Planned Achievements</title>
-<meta name="description" content="Planejamento de grandes compras: prazo, status, orçamento mensal e quanto foi economizado.">
+<meta name="description" content="Planejamento de grandes compras: prazo, status, parcelas, finanças pessoais e orçamento mensal.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="assets/favicon-192.png">
@@ -32,6 +32,7 @@
       <button type="button" role="tab" data-tab="itens" aria-selected="true" aria-controls="pane-itens">Itens</button>
       <button type="button" role="tab" data-tab="agenda" aria-selected="false" aria-controls="pane-agenda">Agenda</button>
       <button type="button" role="tab" data-tab="painel" aria-selected="false" aria-controls="pane-painel">Painel</button>
+      <button type="button" role="tab" data-tab="financas" aria-selected="false" aria-controls="pane-financas">Finanças</button>
       <button type="button" role="tab" data-tab="ajustes" aria-selected="false" aria-controls="pane-ajustes">Ajustes</button>
     </nav>
     <p class="backup" id="dirty"></p>
@@ -79,8 +80,8 @@
           <div>
             <p class="lbl">Valor previsto</p>
             <div class="range">
-              <div class="money"><span>R$</span><input id="minAll" inputmode="decimal" placeholder="mínimo" aria-label="Valor mínimo" autocomplete="off"></div>
-              <div class="money"><span>R$</span><input id="maxAll" inputmode="decimal" placeholder="máximo" aria-label="Valor máximo" autocomplete="off"></div>
+              <div class="money"><span>R$</span><input id="minAll" inputmode="numeric" placeholder="mínimo" aria-label="Valor mínimo" autocomplete="off"></div>
+              <div class="money"><span>R$</span><input id="maxAll" inputmode="numeric" placeholder="máximo" aria-label="Valor máximo" autocomplete="off"></div>
             </div>
           </div>
         </div></div>
@@ -112,6 +113,15 @@
     <div id="panel"></div>
   </section>
 
+  <!-- ── Finanças: salário, despesas e quanto sobra por mês ── -->
+  <section class="pane" id="pane-financas" role="tabpanel" hidden>
+    <div class="panel-head">
+      <p class="eyebrow">Finanças pessoais</p>
+      <div class="select year-select"><select id="finYear" aria-label="Ano das finanças"></select></div>
+    </div>
+    <div id="finance"></div>
+  </section>
+
   <!-- ── Ajustes ───────────────────────────────────────── -->
   <section class="pane" id="pane-ajustes" role="tabpanel" hidden>
     <p class="pane-intro">Valores que mudam de pessoa para pessoa. Cada mudança vale na hora e vai junto no JSON exportado.</p>
@@ -136,7 +146,7 @@
     </div>
     <div class="field">
       <label class="lbl" for="fPrice">Preço previsto</label>
-      <div class="money"><span>R$</span><input id="fPrice" inputmode="decimal" autocomplete="off" placeholder="0"></div>
+      <div class="money"><span>R$</span><input id="fPrice" inputmode="numeric" autocomplete="off" placeholder="0,00"></div>
       <p class="hint" id="tierHint"></p>
       <label class="check" id="keepMainRow" hidden><input type="checkbox" id="fKeepMain"><span>Manter como item principal mesmo assim</span></label>
     </div>
@@ -152,6 +162,38 @@
         </select></div>
       </div>
       <p class="hint">O ano é obrigatório. Mês e quinzena deixam a agenda e o painel mais precisos.</p>
+    </fieldset>
+    <fieldset class="field">
+      <legend class="lbl">Pagamento</legend>
+      <div class="select"><select id="fPayMethod" aria-label="Forma de pagamento"></select></div>
+      <div class="pay-box" id="payBox" hidden>
+        <div class="pay-grid">
+          <div>
+            <label class="lbl" for="fPayN">Parcelas</label>
+            <input id="fPayN" type="number" min="2" max="420" step="1" inputmode="numeric">
+          </div>
+          <div>
+            <label class="lbl" for="fPayRate">Juros</label>
+            <div class="rate">
+              <div class="pct"><input id="fPayRate" inputmode="decimal" autocomplete="off" placeholder="0"><span>%</span></div>
+              <div class="select"><select id="fPayUnit" aria-label="Período dos juros"><option value="am">ao mês</option><option value="aa">ao ano</option></select></div>
+            </div>
+          </div>
+          <div>
+            <label class="lbl" for="fPayDown">Entrada</label>
+            <div class="money"><span>R$</span><input id="fPayDown" inputmode="numeric" autocomplete="off" placeholder="sem entrada"></div>
+          </div>
+          <div>
+            <label class="lbl" for="fPayFirst">1ª parcela</label>
+            <div class="select"><select id="fPayFirst"><option value="1">No mês seguinte</option><option value="0">No mês da compra</option></select></div>
+          </div>
+        </div>
+        <div class="field mt-s" id="payCardBox" hidden>
+          <label class="lbl" for="fPayCard">Cartão</label>
+          <div class="select"><select id="fPayCard"></select></div>
+        </div>
+        <p class="hint pay-hint" id="payHint"></p>
+      </div>
     </fieldset>
     <div class="field">
       <label class="lbl" for="fCat">Categoria</label>
@@ -171,7 +213,7 @@
       <div class="pair">
         <div class="field">
           <label class="lbl" for="fPaid">Valor pago</label>
-          <div class="money"><span>R$</span><input id="fPaid" inputmode="decimal" autocomplete="off" placeholder="0"></div>
+          <div class="money"><span>R$</span><input id="fPaid" inputmode="numeric" autocomplete="off" placeholder="0,00"></div>
         </div>
         <div class="field">
           <label class="lbl" for="fPaidAt">Data da compra</label>
@@ -186,6 +228,125 @@
       <button type="submit" class="btn primary" id="saveBtn">Salvar</button>
     </div>
   </form>
+</section>
+
+<section class="sheet" id="finSheet" role="dialog" aria-modal="true" aria-labelledby="finTitle" tabindex="-1">
+  <div class="grab"></div>
+  <h2 id="finTitle">Nova despesa</h2>
+  <form id="finForm" novalidate>
+    <div class="field">
+      <label class="lbl" for="eKind">Tipo</label>
+      <div class="select"><select id="eKind"></select></div>
+      <p class="hint" id="eKindHint"></p>
+    </div>
+    <div class="field" data-shape="mensal">
+      <p class="lbl">Frequência</p>
+      <div class="mini-seg" id="eFreq" role="radiogroup" aria-label="Frequência da despesa">
+        <button type="button" role="radio" data-freq="mensal" aria-checked="true">Mensal</button>
+        <button type="button" role="radio" data-freq="anual" aria-checked="false">Anual</button>
+      </div>
+    </div>
+    <div class="field">
+      <label class="lbl" for="eName">Nome</label>
+      <input id="eName" autocomplete="off" placeholder="Ex.: Aluguel">
+    </div>
+    <div class="field">
+      <label class="lbl" for="eAmount" id="eAmountLbl">Valor por mês</label>
+      <div class="money"><span>R$</span><input id="eAmount" inputmode="numeric" autocomplete="off" placeholder="0,00"></div>
+    </div>
+    <div class="field" id="eAnnBox" hidden>
+      <label class="lbl" for="eAnnMonth">Mês em que paga</label>
+      <div class="select"><select id="eAnnMonth"></select></div>
+      <p class="hint">Se for parcelar, é o mês da 1ª parcela.</p>
+    </div>
+    <div data-shape="mensal">
+      <div class="pair">
+        <div class="field"><label class="lbl" for="eStart">Começa em</label><input id="eStart" type="month"></div>
+        <div class="field"><label class="lbl" for="eEnd">Termina em</label><input id="eEnd" type="month"></div>
+      </div>
+      <p class="hint shape-hint" id="eRangeHint">Sem datas, vale para todos os meses. Só o início ou só o fim também serve.</p>
+    </div>
+    <div class="pair" data-shape="parcelas">
+      <div class="field"><label class="lbl" for="ePStart">Próxima parcela</label><input id="ePStart" type="month"></div>
+      <div class="field"><label class="lbl" for="eCount">Parcelas restantes</label><input id="eCount" type="number" min="1" max="420" step="1" inputmode="numeric"></div>
+    </div>
+    <div class="field" data-shape="mes">
+      <label class="lbl" for="eMonth" id="eMonthLbl">Mês</label>
+      <input id="eMonth" type="month">
+    </div>
+    <div class="pair" id="eSplitBox" hidden>
+      <div class="field">
+        <label class="lbl" for="eN">Parcelas</label>
+        <input id="eN" type="number" min="1" max="60" step="1" inputmode="numeric" placeholder="1 = à vista">
+      </div>
+      <div class="field">
+        <label class="lbl" for="eRate">Juros ao mês</label>
+        <div class="pct"><input id="eRate" inputmode="decimal" autocomplete="off" placeholder="0"><span>%</span></div>
+      </div>
+    </div>
+    <div class="pair">
+      <div class="field">
+        <label class="lbl" for="eCard">Pago com</label>
+        <div class="select"><select id="eCard"></select></div>
+      </div>
+      <div class="field">
+        <label class="lbl" for="eHalf">Vence na</label>
+        <div class="select"><select id="eHalf">
+          <option value="">Quinzena: sem definir</option>
+          <option value="1">1ª quinzena</option>
+          <option value="2">2ª quinzena</option>
+        </select></div>
+      </div>
+    </div>
+    <p class="hint" id="eHint"></p>
+    <p class="err" id="finErr" role="alert"></p>
+    <div class="actions">
+      <button type="button" class="btn danger" id="finDel">Excluir</button>
+      <button type="submit" class="btn primary" id="finSave">Salvar</button>
+    </div>
+  </form>
+</section>
+
+<section class="sheet" id="acctSheet" role="dialog" aria-modal="true" aria-labelledby="acctTitle" tabindex="-1">
+  <div class="grab"></div>
+  <h2 id="acctTitle">Novo banco</h2>
+  <form id="acctForm" novalidate>
+    <div class="field">
+      <label class="lbl" for="aName" id="aNameLbl">Nome</label>
+      <input id="aName" autocomplete="off" placeholder="Ex.: Nubank">
+    </div>
+    <div data-acct="card">
+      <div class="field">
+        <label class="lbl" for="aBank">Banco</label>
+        <div class="select"><select id="aBank"></select></div>
+      </div>
+      <div class="pair">
+        <div class="field">
+          <label class="lbl" for="aDue">Dia do vencimento</label>
+          <input id="aDue" type="number" min="1" max="31" step="1" inputmode="numeric" placeholder="10">
+        </div>
+        <div class="field">
+          <label class="lbl" for="aLimit">Limite</label>
+          <div class="money"><span>R$</span><input id="aLimit" inputmode="numeric" autocomplete="off" placeholder="opcional"></div>
+        </div>
+      </div>
+      <p class="hint" id="aHint"></p>
+    </div>
+    <p class="err" id="acctErr" role="alert"></p>
+    <div class="actions">
+      <button type="button" class="btn danger" id="acctDel">Excluir</button>
+      <button type="submit" class="btn primary" id="acctSave">Salvar</button>
+    </div>
+  </form>
+</section>
+
+<section class="sheet" id="cleanSheet" role="dialog" aria-modal="true" aria-labelledby="cleanTitle" tabindex="-1">
+  <div class="grab"></div>
+  <h2 id="cleanTitle">Contas arquivadas</h2>
+  <p class="note" id="cleanText"></p>
+  <button class="row-btn" type="button" id="cleanNow"><b>Excluir as arquivadas há mais de um mês</b><small>Apaga o registro dessas contas pagas. Parcelamentos e dívidas que já terminaram saem da lista.</small></button>
+  <button class="row-btn" type="button" id="cleanLater"><b>Adiar por 15 dias</b><small id="cleanLaterNote">Pergunto de novo daqui a 15 dias.</small></button>
+  <button class="row-btn quiet" type="button" id="cleanNever"><b>Não mostrar mais este aviso</b><small>As contas arquivadas continuam guardadas. Com o tempo, o app pode ficar mais lento e o arquivo JSON mais pesado. Dá para voltar atrás em Ajustes.</small></button>
 </section>
 
 <section class="sheet" id="dataSheet" role="dialog" aria-modal="true" aria-labelledby="dataTitle" tabindex="-1">
