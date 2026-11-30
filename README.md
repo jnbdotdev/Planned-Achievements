@@ -7,9 +7,10 @@ Compras pequenas (abaixo de R$ 100, por padrão) viram **itens secundários**: f
 ## Abas
 
 - **Itens:** a lista inteira, numa lista geral ou agrupada por categoria, urgência ou tier (faixa de preço). Busca, ordenação (preço, urgência, prazo, nome) e filtros por status, valor e principais/secundários.
-- **Agenda:** o que falta comprar, por mês e quinzena, com o orçamento de cada mês. Itens com o prazo vencido aparecem primeiro, em **Atrasados**. Itens só com o ano ficam em "sem mês definido".
+- **Agenda:** todos os meses, do atual até 12 meses à frente (ou até a última compra com mês). Todo mês mostra três números, sempre no mesmo lugar: **compras** (o que sai no mês com as compras do plano), **contas** (despesas do mês) e **saldo** (o saldo previsto no fim do mês; sem saldo atual informado, a sobra do mês). Meses sem compras aparecem recolhidos; ao abrir, mostram a lista de contas. Quando o dinheiro fica negativo antes do salário, o mês avisa "aperto na 1ª quinzena". O botão **i** abre o detalhe: o que entra, contas, compras, parcelas, sobra, saldo no dia 15 e no fim do mês, orçamento e quanto ainda está livre. Itens com o prazo vencido aparecem primeiro, em **Atrasados**, e itens só com o ano ficam em "sem mês definido".
 - **Painel:** previsto no ano, quanto falta pagar, quanto já foi gasto, quanto foi economizado ou pago a mais, o orçamento mês a mês e a comparação previsto × pago de cada compra. Os secundários aparecem à parte.
-- **Finanças:** salário, despesas, um resumo das despesas do ano e quanto sobra em cada mês. Compras parceladas da lista aparecem ali também, marcadas como "do plano".
+- **Finanças:** a visão geral do dinheiro: salário, quanto entra, sai e sobra no ano, contas a pagar, bancos e cartões e o mês a mês (inteiro ou por quinzena).
+- **Despesas:** os gastos e as contas em detalhe: linha do tempo, gasto por categoria, gastos do dia a dia, resumo do ano e categorias.
 - **Ajustes:** ano base, limite dos secundários, faixas de preço, nomes da urgência, orçamento e se a lista fica guardada no aparelho.
 
 ## Cada item
@@ -26,20 +27,34 @@ Compras pequenas (abaixo de R$ 100, por padrão) viram **itens secundários**: f
 
 Tier e "secundário" também são calculados: saem do preço previsto e dos ajustes.
 
+## Aprovado × planejado
+
+Agenda, Painel, Finanças e Despesas têm no topo o filtro **Considerar**, com Aprovados, Planejados e Adiados. Ele decide quais compras ainda não feitas entram nos números: totais, orçamento do mês, parcelas, quinzenas e gráficos. Com só Aprovados marcado, a página mostra o que já está decidido; marcando Planejados também, mostra o cenário com tudo o que está em estudo. Compras feitas sempre entram, e a escolha vale para as quatro abas e fica guardada.
+
+As faturas dos cartões, em Contas a pagar, só trazem compras do plano já marcadas como Compradas: um item aprovado ainda não é uma conta.
+
 ## Finanças
+
+**Saldo atual.** Quanto você tem agora, por banco ou num valor só, com o botão ± para conta no vermelho. A partir da data em que o saldo foi informado, o app soma o que entra e desconta o que sai (salário, contas, faturas, gastos e compras do plano, conforme o filtro Considerar), cada coisa no dia em que acontece. Daí saem o saldo no fim do mês, o ponto mais baixo dos próximos 12 meses (com aviso se ficar negativo) e um gráfico quinzena a quinzena. O mês a mês e a visão por quinzena passam a mostrar o saldo projetado em vez de estimativas. O que aconteceu até a data do saldo, e as contas marcadas como pagas até ela, já estão dentro dele. Quando o saldo tem mais de 30 dias, o app sugere atualizar; "Confirmar hoje" renova a data sem mudar o valor.
 
 **Salário.** O bruto é sempre mensal e serve para estimar 13º e férias. O líquido pode ser:
 
 - **Mensal:** um valor só, e você diz se ele cai na 1ª ou na 2ª quinzena. Com o salário na 2ª, a agenda avisa quando uma compra está marcada para antes dele.
 - **Quinzenal:** um valor para cada quinzena, como adiantamento e saldo. O total do mês é a soma dos dois.
 
-**Despesas.** Custos fixos, débitos recorrentes, assinaturas, parcelamentos em andamento, débitos extraordinários e dívidas.
+**Despesas.** Gastos do dia a dia, custos fixos, débitos recorrentes, assinaturas, parcelamentos em andamento, débitos extraordinários e dívidas. Tudo fica na aba Despesas, e cada despesa pode ter uma categoria.
 
 - Fixos, recorrentes e assinaturas podem ser **mensais** ou **anuais**. As anuais têm o mês em que você paga e podem ser parceladas, com ou sem juros. Um IPVA de dezembro em 3× cai em dezembro, janeiro e fevereiro.
 - Extraordinários e dívidas caem num mês só, mas também aceitam parcelas.
 - Cada despesa mostra quanto custa no ano escolhido, e cada tipo mostra o total.
 
-**Resumo das despesas.** Total do ano, média por mês, quanto é fixo todo mês, quanto é anual e quanto é parcela ou pontual. Mostra também o peso de cada tipo e as cinco maiores despesas do ano. As parcelas de compras do plano ficam fora desse total, porque saem do orçamento das compras.
+**Gastos do dia a dia.** O que já saiu do bolso, com data: mercado, combustível, farmácia. Fora do cartão, o gasto pesa no mês e na quinzena da data. No cartão, entra na fatura: a fatura fecha 7 dias antes do vencimento, então uma compra feita depois do fechamento vai para a fatura do mês seguinte.
+
+**Categorias.** Já vêm algumas prontas (moradia, mercado, transporte, saúde, lazer e outras) e dá para renomear, mudar a cor, apagar e criar novas, inclusive direto no formulário da despesa. Apagar uma categoria deixa as despesas dela como "Sem categoria".
+
+**Gráficos.** A linha do tempo mostra as despesas de cada mês do ano, com o que entra como referência. Tocar num mês mostra as categorias daquele mês no gráfico de rosca. Tocar numa categoria filtra as listas da aba. As compras do plano podem entrar nos gráficos, numa categoria própria.
+
+**Resumo das despesas.** Total do ano, média por mês, quanto é fixo todo mês, quanto foi de gastos do dia a dia e quanto é anual, parcela ou pontual. Mostra também o peso de cada tipo e as cinco maiores despesas do ano. As parcelas de compras do plano ficam fora desse total, porque saem do orçamento das compras.
 
 **Valores.** Nos campos de dinheiro os centavos entram sozinhos: digitar 1, 5, 0, 0, 0, 0 dá R$ 1.500,00, como numa maquininha. Todo valor aparece com duas casas.
 
@@ -59,7 +74,13 @@ Ao abrir, se houver contas arquivadas há mais de um mês, o app pergunta o que 
 
 ## Orçamento e parcelas
 
-O orçamento das compras pode ser um **valor fixo** por mês ou a **sobra das finanças**: o líquido mais os extras do mês, menos as despesas. No segundo caso dá para reservar só uma parte da sobra, por exemplo 50%.
+O orçamento das compras pode vir de três lugares:
+
+- **Valor fixo:** o mesmo valor todo mês.
+- **% do líquido:** uma porcentagem do salário líquido (com os extras do mês) depois de pagar dívidas e parcelamentos. As outras contas não são descontadas antes.
+- **% da sobra:** uma porcentagem do que sobra depois de todas as despesas: contas, assinaturas, gastos, dívidas.
+
+Exemplo com líquido de R$ 6.200,00, aluguel de R$ 2.000,00, R$ 800,00 de dívidas no mês e 50%: pelo líquido, o orçamento é (6.200 − 800) × 50% = R$ 2.700,00; pela sobra, (6.200 − 2.800) × 50% = R$ 1.700,00.
 
 Uma compra parcelada não pesa inteira no mês da compra. No mês dela entram só a entrada e, se for o caso, a 1ª parcela. As outras parcelas saem do orçamento dos meses em que caem. O valor da parcela segue a tabela Price, a mesma de financiamentos e cartões com juros.
 

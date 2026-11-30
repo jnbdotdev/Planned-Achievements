@@ -39,11 +39,12 @@ const DEFAULT_SETTINGS = {
 
   // Orçamento das compras. Tudo opcional: null quer dizer "não definido".
   budget: {
-    // 'manual': um valor fixo por mês. 'financas': a sobra do mês na aba Finanças
-    // (líquido + extras - despesas), multiplicada por `share`.
+    // 'manual': um valor fixo por mês.
+    // 'liquido': o líquido do mês (com extras) menos dívidas e parcelamentos, vezes `share`.
+    // 'financas': a sobra do mês na aba Finanças (líquido + extras - todas as despesas), vezes `share`.
     source: 'manual',
     monthly: null,      // valor padrão de todo mês (modo manual)
-    share: 100,         // % da sobra que vai para as compras (modo finanças)
+    share: 100,         // % que vai para as compras (modos 'liquido' e 'financas')
     annual: null,       // teto do ano (cobre também os itens só com o ano)
     carryOver: false,   // sobra de um mês passa para o seguinte
 
@@ -52,6 +53,10 @@ const DEFAULT_SETTINGS = {
     // cálculo feito a partir do salário; ao digitar outro valor, auto vira false.
     exceptions: []
   },
+
+  // Quais compras ainda não feitas entram na agenda, no painel, nas finanças e nos
+  // gráficos: 'aprovado', 'planejado' e 'adiado'. Compras feitas sempre entram.
+  viewPending: ['aprovado', 'planejado', 'adiado'],
 
   // Guarda a lista no navegador deste aparelho (o JSON continua sendo o backup).
   storeLocally: true

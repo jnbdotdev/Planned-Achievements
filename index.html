@@ -33,6 +33,7 @@
       <button type="button" role="tab" data-tab="agenda" aria-selected="false" aria-controls="pane-agenda">Agenda</button>
       <button type="button" role="tab" data-tab="painel" aria-selected="false" aria-controls="pane-painel">Painel</button>
       <button type="button" role="tab" data-tab="financas" aria-selected="false" aria-controls="pane-financas">Finanças</button>
+      <button type="button" role="tab" data-tab="despesas" aria-selected="false" aria-controls="pane-despesas">Despesas</button>
       <button type="button" role="tab" data-tab="ajustes" aria-selected="false" aria-controls="pane-ajustes">Ajustes</button>
     </nav>
     <p class="backup" id="dirty"></p>
@@ -98,6 +99,7 @@
 
   <!-- ── Agenda: o que falta comprar, por data ──────────── -->
   <section class="pane" id="pane-agenda" role="tabpanel" hidden>
+    <div class="plan-filter" data-plan-filter></div>
     <p class="total num" id="agendaTotal">R$ 0</p>
     <p class="meta" id="agendaMeta"></p>
     <p class="scope-note" id="agendaScope"></p>
@@ -110,6 +112,7 @@
       <p class="eyebrow">Painel do ano</p>
       <div class="select year-select"><select id="panelYear" aria-label="Ano do painel"></select></div>
     </div>
+    <div class="plan-filter" data-plan-filter></div>
     <div id="panel"></div>
   </section>
 
@@ -119,7 +122,22 @@
       <p class="eyebrow">Finanças pessoais</p>
       <div class="select year-select"><select id="finYear" aria-label="Ano das finanças"></select></div>
     </div>
+    <div class="plan-filter" data-plan-filter></div>
     <div id="finance"></div>
+  </section>
+
+  <!-- ── Despesas: gastos, categorias e gráficos ──────────── -->
+  <section class="pane" id="pane-despesas" role="tabpanel" hidden>
+    <div class="panel-head">
+      <p class="eyebrow">Despesas e gastos</p>
+      <div class="select year-select"><select id="expYear" aria-label="Ano das despesas"></select></div>
+    </div>
+    <div class="plan-filter" data-plan-filter></div>
+    <div class="exp-actions">
+      <button type="button" class="btn primary" data-fin-add="gasto">Registrar gasto</button>
+      <button type="button" class="ghost no-mt" data-fin-add="">Outra despesa</button>
+    </div>
+    <div id="expenses"></div>
   </section>
 
   <!-- ── Ajustes ───────────────────────────────────────── -->
@@ -270,6 +288,15 @@
       <div class="field"><label class="lbl" for="ePStart">Próxima parcela</label><input id="ePStart" type="month"></div>
       <div class="field"><label class="lbl" for="eCount">Parcelas restantes</label><input id="eCount" type="number" min="1" max="420" step="1" inputmode="numeric"></div>
     </div>
+    <div class="field" data-shape="dia">
+      <label class="lbl" for="eDate">Data</label>
+      <input id="eDate" type="date">
+    </div>
+    <div class="field">
+      <label class="lbl" for="eCat">Categoria</label>
+      <div class="select"><select id="eCat"></select></div>
+      <input id="eNewCat" class="mt" autocomplete="off" placeholder="Nome da nova categoria" hidden>
+    </div>
     <div class="field" data-shape="mes">
       <label class="lbl" for="eMonth" id="eMonthLbl">Mês</label>
       <input id="eMonth" type="month">
@@ -289,7 +316,7 @@
         <label class="lbl" for="eCard">Pago com</label>
         <div class="select"><select id="eCard"></select></div>
       </div>
-      <div class="field">
+      <div class="field" id="eHalfBox">
         <label class="lbl" for="eHalf">Vence na</label>
         <div class="select"><select id="eHalf">
           <option value="">Quinzena: sem definir</option>
