@@ -103,6 +103,9 @@
     <p class="total num" id="agendaTotal">R$ 0</p>
     <p class="meta" id="agendaMeta"></p>
     <p class="scope-note" id="agendaScope"></p>
+    <div class="list-head">
+      <button type="button" class="link" id="agendaToggleAll">Recolher tudo</button>
+    </div>
     <div class="groups" id="agenda"></div>
   </section>
 
@@ -374,6 +377,18 @@
   <button class="row-btn" type="button" id="cleanNow"><b>Excluir as arquivadas há mais de um mês</b><small>Apaga o registro dessas contas pagas. Parcelamentos e dívidas que já terminaram saem da lista.</small></button>
   <button class="row-btn" type="button" id="cleanLater"><b>Adiar por 15 dias</b><small id="cleanLaterNote">Pergunto de novo daqui a 15 dias.</small></button>
   <button class="row-btn quiet" type="button" id="cleanNever"><b>Não mostrar mais este aviso</b><small>As contas arquivadas continuam guardadas. Com o tempo, o app pode ficar mais lento e o arquivo JSON mais pesado. Dá para voltar atrás em Ajustes.</small></button>
+</section>
+
+<section class="sheet wide-sheet" id="planSheet" role="dialog" aria-modal="true" aria-labelledby="planTitle" tabindex="-1">
+  <div class="grab"></div>
+  <h2 id="planTitle">Planejar o mês</h2>
+  <p class="note">Mudanças aqui valem só para este mês. Os outros meses continuam com os valores normais.</p>
+  <div id="planSum"></div>
+  <div id="planBody"></div>
+  <div class="actions">
+    <button type="button" class="btn danger" id="planReset">Desfazer ajustes</button>
+    <button type="button" class="btn primary" id="planSave">Salvar</button>
+  </div>
 </section>
 
 <section class="sheet" id="dataSheet" role="dialog" aria-modal="true" aria-labelledby="dataTitle" tabindex="-1">

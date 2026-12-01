@@ -1040,3 +1040,41 @@ select:disabled { opacity: .6; }
   .m-metrics > div { padding-right: 4px; }
   .m-metrics > div + div { padding-left: 7px; }
 }
+
+/* ── Planejar o mês ───────────────────────────────────────────── */
+.wide-sheet { max-width: 640px; }
+.plan-metrics { margin: 4px 0 6px; padding-top: 0; border-top: 0; }
+.plan-metrics dd small { font-weight: 600; }
+.plan-metrics dd small.save, .plan-line .save, .plan-line small.save { color: var(--u-baixa); }
+.plan-metrics dd small.over, .plan-line .over { color: var(--u-alta); }
+.plan-line { margin: 8px 0 0; font-size: .88rem; color: var(--muted); }
+.plan-line b { color: var(--ink); }
+.plan-line small { margin-left: 6px; font-weight: 600; }
+.plan-list { list-style: none; margin: 4px 0 0; padding: 0; }
+.pl-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(150px, 190px); gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.pl-row:first-child { border-top: 0; }
+.pl-row.adj .money input { border-color: var(--accent); background: var(--accent-soft); }
+.pl-name { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.pl-main small { display: block; font-size: .78rem; color: var(--muted); }
+.pl-ctrl { display: grid; gap: 4px; justify-items: end; }
+.pl-ctrl .money, .pl-ctrl .select { width: 100%; }
+.pl-ctrl input { padding-top: 9px; padding-bottom: 9px; text-align: right; }
+.pl-btns { display: flex; gap: 10px; }
+.pl-btns .link:disabled { color: var(--muted); cursor: default; }
+@media (max-width: 420px) { .pl-row { grid-template-columns: 1fr; } .pl-ctrl { justify-items: stretch; } .pl-btns { justify-content: flex-end; } }
+.clickable { cursor: pointer; }
+@media (hover: hover) { li.clickable:hover { background: var(--surface-2); border-radius: 10px; } }
+.leg-hint { color: var(--muted); font-style: italic; }
+.adj-note { color: var(--accent) !important; }
+#planSum { position: sticky; top: -10px; z-index: 2; background: var(--surface); padding: 6px 0 10px; border-bottom: 1px solid var(--line); }
+/* Os números do mês acompanham a largura do bloco, não a da tela: na galeria do desktop
+   o bloco é estreito mesmo com a tela larga. */
+.group { container-type: inline-size; }
+.m-metrics dd { font-size: clamp(.74rem, 3.5cqi, .95rem); }
+
+/* ── Saídas em tom vermelho ───────────────────────────────────── */
+:root { --debit: #C92A2A; }
+@media (prefers-color-scheme: dark) { :root { --debit: #FF8787; } }
+.debit, .m-metrics dd.debit, .m-bills li b.debit, .g-info dd.neg, .bill .b-side b, .fin-row:not(.plan) .fr-val b, .top-list b, .kb-val b, .cl-val b, .q-io .out { color: var(--debit); }
+.m-metrics dd.over-note small { color: var(--debit); font-weight: 700; }
+.bill.arquivada .b-side b, .fin-row.off .fr-val b { color: var(--muted); }

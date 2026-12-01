@@ -269,7 +269,8 @@
     grossSalary: null, netSalary: null, payFrequency: 'mensal', payHalf: 2, netHalves: [null, null], entries: [],
     banks: [], cards: [], paid: {}, cleared: {}, billsFrom: null, cleanup: { snoozeUntil: null, never: false },
     categories: DEFAULT_EXP_CATS.map(c => ({ ...c })),
-    balance: { byBank: {}, other: null, updatedAt: null }
+    balance: { byBank: {}, other: null, updatedAt: null },
+    overrides: {} // { 'AAAA-MM': { idDaDespesa: valorSóNesteMês } }
   });
   let state = seed();
   state.finance = blankFinance();
@@ -363,8 +364,16 @@
     return idx >= 0 && idx < n ? installment(total, n, (rate || 0) / 100) : 0;
   }
 
-  // Quanto uma despesa tira do bolso num mês.
+  // Quanto uma despesa tira do bolso num mês. Um ajuste daquele mês (overrides) vale só
+  // para ele: os outros meses continuam com o valor normal da despesa.
   function entryAmountIn(e, key) {
+    const base = baseAmountIn(e, key);
+    if (!base) return 0;
+    const o = state.finance.overrides[key];
+    return o && o[e.id] !== undefined ? o[e.id] : base;
+  }
+  const isAdjusted = (e, key) => { const o = state.finance.overrides[key]; return !!(o && o[e.id] !== undefined && baseAmountIn(e, key)); };
+  function baseAmountIn(e, key) {
     const shape = FIN_MAP[e.kind].shape;
     if (shape === 'dia') return chargeKey(e) === key ? e.amount : 0;
     if (shape === 'mes') return scheduled(e.month, e.amount, e.n, e.rate, key);
@@ -477,6 +486,13 @@
     f.cards.forEach(c => {
       const lines = cardLines(c, key);
       if (lines.length) out.push({ id: `card:${c.id}:${key}`, src: 'card:' + c.id, key, kind: 'fatura', title: `Fatura ${cardName(c)}`, due: dueISO(key, { day: c.dueDay }), amount: round2(lines.reduce((a, l) => a + l.amount, 0)), lines, note: '' });
+    });
+    // Parcela de compra feita fora do cartão (carnê, financiamento) também é conta a pagar.
+    state.items.filter(i => i.status === 'comprado' && i.payment && !cardById(i.payment.cardId)).forEach(i => {
+      itemFlows(i).filter(fl => fl.key === key && fl.parcel && !fl.first).forEach(fl => out.push({
+        id: `item:${i.id}:${key}`, src: 'item:' + i.id, key, kind: 'compra', title: i.name,
+        due: dueISO(key, { half: i.half || null }), amount: fl.amount, lines: [], note: `${fl.parcel}/${i.payment.n}`
+      }));
     });
     f.entries.filter(e => tracked(e) && billable(e, dueISO(key, { half: e.half }))).forEach(e => {
       const v = entryAmountIn(e, key);
@@ -970,6 +986,7 @@
   // ─────────────────────────────────────────────────────────
 
   let agendaSecondary = false;
+  const pencilIcon = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 14.5V16h1.5l8.4-8.4-1.5-1.5L4 14.5Zm11-8.1a1 1 0 0 0 0-1.4l-1-1a1 1 0 0 0-1.4 0l-.9.9 2.4 2.4.9-.9Z" fill="currentColor"/></svg>';
   const agendaInfo = new Set(); // meses com o painel "i" aberto
   const agendaOpened = new Set(); // meses sem compra que a pessoa abriu
 
@@ -979,6 +996,25 @@
   const monthCostSum = list => round2(list.reduce((a, i) => a + monthCost(i), 0));
 
   // Contas de um mês, para a agenda: faturas agrupadas por cartão e gastos do dia a dia somados.
+  // Parcelas de compras do plano (aprovadas, planejadas, adiadas conforme o filtro, ou já
+  // compradas) que caem neste mês. Entram em "Compras" e na fatura do cartão da compra.
+  function planParcelsIn(key) {
+    const out = [];
+    state.items.filter(i => !isSecondary(i) && considered(i) && i.payment).forEach(i => {
+      itemFlows(i).filter(fl => fl.key === key && !fl.first).forEach(fl => {
+        out.push({ item: i, v: fl.amount, parcel: fl.parcel, n: i.payment.n, card: cardById(i.payment.cardId) });
+      });
+    });
+    return out;
+  }
+
+  // Parcela de compra já feita é conta a pagar; de compra ainda não feita, é compra.
+  function parcelSplit(key) {
+    const pp = planParcelsIn(key);
+    const sumOf = list => round2(list.reduce((a, p) => a + p.v, 0));
+    return { pend: sumOf(pp.filter(p => p.item.status !== 'comprado')), bought: sumOf(pp.filter(p => p.item.status === 'comprado')) };
+  }
+
   function monthBills(key) {
     const f = state.finance;
     const rows = [];
@@ -990,14 +1026,26 @@
       const c = cardById(e.cardId);
       if (c) { byCard.set(c.id, (byCard.get(c.id) || 0) + v); return; }
       if (e.kind === 'gasto') { daily += v; return; }
-      rows.push({ name: e.name, v, note: FIN_MAP[e.kind].one + (e.half ? `, ${e.half}ª quinzena` : '') });
+      rows.push({ name: e.name, v, note: FIN_MAP[e.kind].one + (e.half ? `, ${e.half}ª quinzena` : '') + (isAdjusted(e, key) ? ' · ajustado neste mês' : '') });
     });
-    byCard.forEach((v, id) => { const c = cardById(id); rows.push({ name: `Fatura ${c.name}`, v, note: `vence dia ${c.dueDay}` }); });
+    const pp = planParcelsIn(key);
+    pp.filter(p => p.card).forEach(p => byCard.set(p.card.id, byCard.get(p.card.id) || 0));
+    byCard.forEach((v, id) => {
+      const c = cardById(id);
+      const onCard = pp.filter(p => p.card && p.card.id === id);
+      const done = round2(onCard.filter(p => p.item.status === 'comprado').reduce((a, p) => a + p.v, 0));
+      const planned = round2(onCard.filter(p => p.item.status !== 'comprado').reduce((a, p) => a + p.v, 0));
+      const parts = [v ? `${money(v)} de contas` : '', done ? `${money(done)} de compras feitas` : '', planned ? `${money(planned)} de compras do plano` : ''].filter(Boolean);
+      rows.push({ name: `Fatura ${c.name}`, v: round2(v + done + planned), note: `vence dia ${c.dueDay}${parts.length > 1 || planned || done ? ` · ${parts.join(' + ')}` : ''}` });
+    });
+    // Parcela de compra feita fora do cartão (carnê, financiamento) é uma conta do mês.
+    pp.filter(p => !p.card && p.item.status === 'comprado').forEach(p => rows.push({ name: `${p.item.name} · ${p.parcel}/${p.n}`, v: p.v, note: `parcela de compra feita, ${PAY_MAP[p.item.payment.method].label.toLowerCase()}` }));
     if (daily) rows.push({ name: 'Gastos do dia a dia', v: daily, note: 'registrados' });
     return rows.sort((a, z) => z.v - a.v);
   }
 
   function renderAgenda() {
+    requestAnimationFrame(syncAgendaToggle);
     const pend = state.items.filter(i => viewing(i) && (agendaSecondary || !isSecondary(i)));
     const secCount = state.items.filter(i => viewing(i) && isSecondary(i)).length;
     $('agendaTotal').textContent = money(sum(pend));
@@ -1046,6 +1094,7 @@
       const pj = proj && proj.months[key];
       const cost = monthCostSum(its);
       const full = round2(sum(its));
+      const ps = parcelSplit(key);
 
       // Detalhe do botão "i": de onde vem e para onde vai o dinheiro do mês.
       const info = [];
@@ -1053,13 +1102,13 @@
         const [a, z] = fm.halves;
         info.push(['Entra', money(fm.income), fin.payFrequency === 'quinzenal' ? `${money(a)} na 1ª e ${money(z)} na 2ª quinzena${fm.extras ? ', com extras' : ''}` : `salário na ${fin.payHalf}ª quinzena${fm.extras ? `, mais ${money(fm.extras)} de extras` : ''}`]);
       }
-      if (fm.out) info.push(['Contas e despesas', money(fm.out), '', 'neg']);
+      if (fm.out + ps.bought) info.push(['Contas e despesas', money(round2(fm.out + ps.bought)), ps.bought ? `inclui ${money(ps.bought)} de parcelas de compras feitas` : '', 'neg']);
       [1, 2, null].forEach(h => {
         const v = monthCostSum(its.filter(i => (i.half || null) === h));
         if (v) info.push([`Compras, ${h ? `${h}ª quinzena` : 'sem quinzena'}`, money(v), h === 1 && beforePay ? 'antes do salário' : '', 'neg']);
       });
       if (full !== round2(cost)) info.push(['Compras parceladas', money(full), `só ${money(cost)} cai neste mês`]);
-      if (mo.parcels) info.push(['Parcelas de compras', money(mo.parcels), 'de meses anteriores', 'neg']);
+      if (ps.pend) info.push(['Parcelas de compras', money(ps.pend), 'compras do plano ainda não feitas', 'neg']);
       if (fm.balance !== null) {
         const after = round2(fm.balance - mo.spent - mo.pend - mo.parcels);
         info.push(['Sobra do mês', money(after), 'depois das contas e das compras', after < 0 ? 'over' : 'save']);
@@ -1080,21 +1129,28 @@
       const tight = pj && pj.mid < 0 && pj.end >= 0 ? 'aperto na 1ª quinzena' : '';
       const g = {
         key: `a:${key}`, title: `${MONTHS[m - 1]} de ${y}`, info, color: its.length ? 'var(--accent)' : 'var(--muted)', items: its, low,
-        bills: monthBills(key)
+        bills: monthBills(key),
+        parcels: planParcelsIn(key).filter(p => p.item.status !== 'comprado')
       };
       // Os três números ficam sempre no mesmo lugar, em todo mês: compras, contas e saldo.
       g.metrics = [
-        { label: 'Compras', v: cost, note: full !== round2(cost) ? 'só o que cai no mês' : '', cls: mo.budget !== null && cost > mo.budget - mo.spent ? 'over' : (cost ? '' : 'zero') },
-        { label: 'Contas', v: fm.out, cls: fm.out ? '' : 'zero' },
+        // Saídas em vermelho; "acima do orçamento" vira texto, já que a cor não distingue mais.
+        { label: 'Compras', v: round2(cost + ps.pend),
+          note: mo.budget !== null && cost > mo.budget - mo.spent ? 'acima do orçamento'
+            : ps.pend ? `inclui ${money(ps.pend)} de parcelas` : (full !== round2(cost) ? `${money(round2(full - cost))} fica para os próximos meses` : ''),
+          cls: cost + ps.pend ? `debit${mo.budget !== null && cost > mo.budget - mo.spent ? ' over-note' : ''}` : 'zero' },
+        { label: 'Contas', v: round2(fm.out + ps.bought), cls: fm.out + ps.bought ? 'debit' : 'zero',
+          note: [ps.bought ? `inclui ${money(ps.bought)} de compras feitas` : '', state.finance.overrides[key] && Object.keys(state.finance.overrides[key]).length ? 'com ajustes' : ''].filter(Boolean).join(', ') },
         pj ? { label: 'Saldo', tip: 'Saldo previsto no fim do mês, a partir do saldo atual', v: pj.end, cls: pj.end < 0 ? 'over' : '' }
           : after !== null ? { label: 'Sobra', tip: 'Sobra do mês depois das contas e das compras', v: after, cls: after < 0 ? 'over' : '' }
           : { label: 'Saldo', tip: 'Informe o salário e o saldo atual em Finanças', v: null }
       ];
-      g.desc = its.length ? countLabel(its.length) : 'sem compras';
+      g.desc = its.length ? countLabel(its.length) : g.parcels.length ? `${g.parcels.length === 1 ? '1 parcela' : `${g.parcels.length} parcelas`} de compras` : 'sem compras';
       g.warn = tight;
       g.cost = cost;
       g.over = mo.budget !== null && cost > mo.budget - mo.spent;
-      if (!its.length) g.empty = true;
+      if (!its.length && !g.parcels.length) g.empty = true;
+      g.color = g.empty ? 'var(--muted)' : 'var(--accent)';
       groups.push(g);
       if (m === 12) pushYearOnly(y);
     }
@@ -1108,8 +1164,11 @@
       // Mês sem compra começa recolhido: os números do mês já aparecem no bloco.
       const closed = g.empty ? !agendaOpened.has(g.key) : collapsed.has(g.key);
       const infoOpen = agendaInfo.has(g.key);
+      const parcelsHTML = g.parcels && g.parcels.length
+        ? `<div class="m-bills"><p class="lbl">Parcelas de compras do plano</p><ul>${g.parcels.map(p => `<li><span>${esc(p.item.name)} · ${p.parcel}/${p.n}<small>${p.card ? `na fatura ${esc(p.card.name)}, vence dia ${p.card.dueDay}` : PAY_MAP[p.item.payment.method].label}${p.item.status !== 'comprado' ? ` · ${STATUS_MAP[p.item.status].label.toLowerCase()}` : ''}</small></span><b class="num debit">${money(p.v)}</b></li>`).join('')}</ul></div>`
+        : '';
       const billsHTML = g.bills && g.bills.length
-        ? `<div class="m-bills"><p class="lbl">Contas do mês</p><ul>${g.bills.map(b => `<li><span>${esc(b.name)}<small>${esc(b.note)}</small></span><b class="num">${money(b.v)}</b></li>`).join('')}</ul></div>`
+        ? `<div class="m-bills"><p class="lbl">Contas do mês</p><ul>${g.bills.map(b => `<li><span>${esc(b.name)}<small>${esc(b.note)}</small></span><b class="num debit">${money(b.v)}</b></li>`).join('')}</ul></div>`
         : (g.empty ? '<p class="stat-n m-bills">Nenhuma conta cadastrada neste mês.</p>' : '');
       const parcel = g.cost !== undefined && round2(g.cost) !== round2(sum(g.items));
       return `<section class="group${closed ? ' closed' : ''}${g.late ? ' late' : ''}${g.empty ? ' empty-month' : ''}" data-key="${esc(g.key)}"${g.empty ? ' data-empty' : ''} style="--c:${g.color}">
@@ -1120,11 +1179,12 @@
             ${g.metrics ? '' : `<span class="g-sum num"><b class="${g.over ? 'over' : ''}">${money(g.cost !== undefined ? g.cost : sum(g.items))}</b>${parcel ? '<small>no mês</small>' : ''}</span>`}
             ${chevIcon}
           </button>
+          ${g.metrics ? `<button type="button" class="g-tool" data-plan-month="${esc(g.key.slice(2))}" aria-label="Planejar ${esc(g.title)}" title="Planejar o mês">${pencilIcon}</button>` : ''}
           ${g.info && g.info.length ? `<button type="button" class="g-tool info-btn" data-info aria-expanded="${infoOpen}" aria-controls="ai${idx}" aria-label="Detalhes de ${esc(g.title)}" title="Detalhes do mês">i</button>` : ''}
         </div>
         ${g.metrics ? `<dl class="m-metrics">${g.metrics.map(x => `<div${x.tip ? ` title="${x.tip}"` : ''}><dt>${x.label}</dt><dd class="num ${x.cls || ''}">${x.v === null ? '—' : money(x.v)}${x.note ? `<small>${x.note}</small>` : ''}</dd></div>`).join('')}</dl>` : ''}
         ${g.info && g.info.length ? `<div class="collapse-panel${infoOpen ? ' open' : ''}" id="ai${idx}"><div><dl class="g-info">${g.info.map(([k, v, note, cls]) => `<div><dt>${k}</dt><dd class="num${cls ? ' ' + cls : ''}">${v}${note ? `<small>${note}</small>` : ''}</dd></div>`).join('')}</dl></div></div>` : ''}
-        <div class="g-body" id="ab${idx}"><div class="g-inner">${g.items.length ? `<ul>${g.items.map(i => itemHTML(i, 'agenda')).join('')}</ul>` : ''}${billsHTML}</div></div>
+        <div class="g-body" id="ab${idx}"><div class="g-inner">${g.items.length ? `<ul>${g.items.map(i => itemHTML(i, 'agenda')).join('')}</ul>` : ''}${parcelsHTML}${billsHTML}</div></div>
       </section>`;
     }).join('');
   }
@@ -1370,6 +1430,7 @@
       const c = i.payment && cardById(i.payment.cardId);
       let date = halfDay(2), bill = null;
       if (fl.parcel && c) { date = day(c.dueDay); if (i.status === 'comprado') bill = `card:${c.id}:${key}`; }
+      else if (fl.parcel && !fl.first && i.status === 'comprado') { date = halfDay(i.half || 2); bill = `item:${i.id}:${key}`; }
       else if (fl.first && fl.bought && i.paidAt) date = i.paidAt;
       else if (fl.first && !fl.bought) date = halfDay(i.half || 2);
       ev.push({ date, v: -fl.amount, label: i.name, bill });
@@ -1476,7 +1537,7 @@
       arquivada: bills.filter(b => b.status === 'arquivada').sort((a, z) => z.due.localeCompare(a.due))
     };
     if (!billTab) billTab = groups.atrasada.length ? 'atrasada' : 'aberta';
-    const tracking = state.finance.cards.length || state.finance.entries.some(tracked);
+    const tracking = state.finance.cards.length || state.finance.entries.some(tracked) || state.items.some(i => i.status === 'comprado' && i.payment);
     if (!tracking) return '';
     const today = todayISO();
     const row = b => {
@@ -1503,7 +1564,7 @@
       </div>
       ${list.length ? `<ul class="bill-list">${list.map(row).join('')}</ul>` : `<p class="stat-n">${empty}</p>`}
       ${old ? `<button type="button" class="ghost small" data-clean-now>Excluir as arquivadas há mais de um mês (${old})</button>` : ''}
-      <p class="stat-n">Entram aqui as faturas dos cartões e, fora deles, parcelamentos, dívidas, extraordinários e despesas anuais, a partir de ${keyLabel(state.finance.billsFrom || todayKey())}. Conta paga que já venceu é arquivada sozinha; a que venceu sem pagamento fica como atrasada.</p>
+      <p class="stat-n">Entram aqui as faturas dos cartões e, fora deles, parcelamentos, dívidas, extraordinários, despesas anuais e parcelas de compras já feitas, a partir de ${keyLabel(state.finance.billsFrom || todayKey())}. Conta paga que já venceu é arquivada sozinha; a que venceu sem pagamento fica como atrasada.</p>
     </section>`;
   }
 
@@ -1523,7 +1584,9 @@
     const now = todayKey();
     const cardRow = c => {
       const lines = cardLines(c, now);
-      const bill = round2(lines.reduce((a, l) => a + l.amount, 0));
+      // Prévia da fatura: contas do cartão, compras já feitas e as do plano que o filtro considera.
+      const planned = planParcelsIn(now).filter(p => p.card && p.card.id === c.id && p.item.status !== 'comprado');
+      const bill = round2(lines.reduce((a, l) => a + l.amount, 0) + planned.reduce((a, p) => a + p.v, 0));
       const comm = cardCommitted(c);
       return `<li><button type="button" class="fin-row" data-card-id="${esc(c.id)}">
         <span class="fr-main"><span class="fr-name">${esc(c.name)}</span><small>vence dia ${c.dueDay}, ${halfOfDay(c.dueDay)}ª quinzena${comm ? ` · ${money(comm)} em parcelas futuras${c.limit ? ` de ${money(c.limit)} de limite` : ''}` : (c.limit ? ` · limite ${money(c.limit)}` : '')}</small></span>
@@ -1614,7 +1677,7 @@
         carry = Math.max(q.res, 0);
         const io = h => `<span class="q-io num">${h === 1 && q.carry ? `<span class="carry">${money(q.carry)} do mês anterior</span>` : ''}<span class="in">+${money(q.inc[h])}</span><span class="out">−${money(q.out[h] + q.plan[h])}</span></span>`;
         const loose = q.out[0] + q.plan[0];
-        return `<li class="q-row${q.s1 < 0 ? ' q-warn' : ''}">
+        return `<li class="q-row clickable${q.s1 < 0 ? ' q-warn' : ''}" data-plan-month="${monthKey(finYear, idx + 1)}">
           <span class="m-name">${MONTHS_SHORT[idx]}</span>
           <div class="q-lines">
             <div class="q-line"><span class="q-h">1ª</span>${io(1)}<b class="num ${q.s1 < 0 ? 'over' : ''}" title="Em caixa no fim da 1ª quinzena">${money(q.s1)}</b></div>
@@ -1632,7 +1695,7 @@
     } else {
       html += `<section class="card">
       <div class="card-head"><p class="eyebrow">Mês a mês</p>${viewSeg}</div>
-      <p class="legend leg-row"><span><i class="lg-in"></i>entra</span><span><i class="lg-out"></i>sai</span></p>
+      <p class="legend leg-row"><span><i class="lg-in"></i>entra</span><span><i class="lg-out"></i>sai</span><span class="leg-hint">toque num mês para planejar ajustes só nele</span></p>
       <ol class="months">${(() => { const pj = projectBalance(monthKey(finYear, 12)); return months.map((x, idx) => {
         const pm = plan.months[idx];
         const bal = pj && pj.months[monthKey(finYear, idx + 1)];
@@ -1642,7 +1705,7 @@
         if (x.net !== null) tips.push(`salário: ${money(x.halves[0])} na 1ª quinzena e ${money(x.halves[1])} na 2ª`);
         if (x.extras) tips.push(`extras do mês: ${money(x.extras)}`);
         const extras = tips.length ? ` title="${tips.join('; ')}"` : '';
-        return `<li class="mrow fin"${extras}>
+        return `<li class="mrow fin clickable" data-plan-month="${monthKey(finYear, idx + 1)}"${extras}>
           <span class="m-name">${MONTHS_SHORT[idx]}${x.extras ? '<i class="plus" title="Mês com extra"></i>' : ''}</span>
           <div class="fbars"><span class="fb-in" style="width:${(x.income || 0) / scale * 100}%"></span><span class="fb-out" style="width:${x.out / scale * 100}%"></span></div>
           <span class="m-val num"><b class="${x.balance !== null && x.balance < 0 ? 'over' : ''}">${x.balance === null ? money(-x.out) : money(x.balance)}</b><small>${x.balance === null ? 'só saídas' : 'sobra'}</small>${forPlan}${bal ? `<small class="${bal.end < 0 ? 'over' : 'bal-note'}">saldo ${money(bal.end)}</small>` : ''}</span>
@@ -1857,6 +1920,7 @@
     disarmFin();
     state.finance.entries = state.finance.entries.filter(x => x !== editingEntry);
     forgetSource(editingEntry.id);
+    Object.values(state.finance.overrides).forEach(o => { delete o[editingEntry.id]; });
     markChanged();
     closeSheet();
     renderFinance();
@@ -2055,6 +2119,8 @@
   $('expYear').addEventListener('change', e => { finYear = Number(e.target.value); expPeriod = 0; renderExpenses(); });
 
   function onFinanceClick(e) {
+    const pm = e.target.closest('[data-plan-month]');
+    if (pm) { openPlan(pm.dataset.planMonth); return; }
     const add = e.target.closest('[data-fin-add]');
     if (add) { openEntry(null, add.dataset.finAdd || null); return; }
     const row = e.target.closest('[data-fin-id]');
@@ -2352,9 +2418,10 @@
       return `<div class="fin-kind"><div class="fk-head"><p class="lbl">${k.label}${kt ? ` <span class="fk-total num">${money(kt)} em ${finYear}</span>` : ''}</p><button type="button" class="link small" data-fin-add="${k.key}">Adicionar</button></div><ul class="fin-list">${
         rows.map(e => {
           const y = yearOf(e), juros = entryInterest(e), c = catOf(e);
+          const adjN = Object.entries(f.overrides).filter(([k, o]) => o[e.id] !== undefined && k.startsWith(String(finYear))).length;
           return `<li><button type="button" class="fin-row${y ? '' : ' off'}" data-fin-id="${esc(e.id)}">
             <span class="fr-main"><span class="fr-name">${esc(e.name)}</span><small><i class="cat-dot" style="background:${c.color}"></i>${esc(c.name)} · ${esc(entryWhen(e))}${cardById(e.cardId) ? ` · ${esc(cardById(e.cardId).name)}` : e.half ? ` · ${e.half}ª quinzena` : ''}</small></span>
-            <span class="fr-val num"><b>${entryAmountLabel(e)}</b><small>${y ? `${money(y)} em ${finYear}` : `nada em ${finYear}`}</small>${juros ? `<small>${money(juros)} de juros</small>` : ''}</span>
+            <span class="fr-val num"><b>${entryAmountLabel(e)}</b><small>${y ? `${money(y)} em ${finYear}` : `nada em ${finYear}`}</small>${juros ? `<small>${money(juros)} de juros</small>` : ''}${adjN ? `<small class="adj-note">ajustada em ${adjN} ${adjN === 1 ? 'mês' : 'meses'}</small>` : ''}</span>
           </button></li>`;
         }).join('') + extra.map(p => `<li><button type="button" class="fin-row plan" data-item="${esc(p.item.id)}">
           <span class="fr-main"><span class="fr-name">${esc(p.item.name)} <em class="tag">do plano</em></span><small>${p.n} parcelas, de ${keyLabel(p.from)} a ${keyLabel(p.to)}</small></span>
@@ -2384,6 +2451,180 @@
 
     $('expenses').innerHTML = html;
   }
+
+  // ─────────────────────────────────────────────────────────
+  // Planejar um mês: ajustes que valem só para aquele mês
+  // ─────────────────────────────────────────────────────────
+
+  let plan = null; // { key, values: { idDaDespesa: valor }, moves: { idDoItem: 'AAAA-MM' } }
+
+  // Roda `fn` como se o rascunho já estivesse salvo e devolve tudo como estava.
+  function withDraft(fn) {
+    const f = state.finance;
+    const saved = f.overrides[plan.key];
+    const moved = [];
+    f.overrides[plan.key] = { ...plan.values };
+    Object.entries(plan.moves).forEach(([id, k]) => {
+      const it = state.items.find(i => i.id === id);
+      if (!it) return;
+      moved.push([it, it.year, it.month]);
+      const t = splitKey(k);
+      it.year = t.y; it.month = t.m;
+    });
+    try { return fn(); } finally {
+      if (saved) f.overrides[plan.key] = saved; else delete f.overrides[plan.key];
+      moved.forEach(([it, y, m]) => { it.year = y; it.month = m; });
+    }
+  }
+
+  // Os números do mês para o resumo do painel.
+  function planNumbers(key) {
+    const { y, m } = splitKey(key);
+    const fm = financeMonth(y, m);
+    const mo = computeYear(y, state.items.filter(i => !isSecondary(i))).months[m - 1];
+    const until = keyPlus(todayKey(), 11) > key ? keyPlus(todayKey(), 11) : key;
+    const pj = projectBalance(until);
+    return {
+      contas: round2(fm.out + parcelSplit(key).bought), // igual à agenda: parcela de compra feita é conta
+      compras: round2(mo.spent + mo.pend + parcelSplit(key).pend),
+      sobra: fm.balance !== null ? round2(fm.balance - mo.spent - mo.pend - mo.parcels) : null,
+      saldo: pj && pj.months[key] ? pj.months[key].end : null,
+      saldoFim: pj && pj.months[until] ? pj.months[until].end : null,
+      until,
+      livre: mo.budget !== null ? round2(mo.budget - mo.spent - mo.pend) : null,
+      budget: mo.budget
+    };
+  }
+
+  function renderPlanSum() {
+    const before = planNumbers(plan.key);
+    const now = withDraft(() => planNumbers(plan.key));
+    const delta = (a, b, invert) => {
+      if (a === null || b === null) return '';
+      const d = round2(b - a);
+      if (!d) return '';
+      const good = invert ? d < 0 : d > 0;
+      return `<small class="${good ? 'save' : 'over'}">${d > 0 ? '+' : '−'}${money(Math.abs(d))}</small>`;
+    };
+    const cell = (label, v, d, cls = '') => `<div><dt>${label}</dt><dd class="num ${cls}">${v === null ? '—' : money(v)}${d}</dd></div>`;
+    $('planSum').innerHTML = `<dl class="m-metrics plan-metrics">
+        ${cell('Contas', now.contas, delta(before.contas, now.contas, true), now.contas ? 'debit' : 'zero')}
+        ${cell('Compras', now.compras, delta(before.compras, now.compras, true), now.compras ? 'debit' : 'zero')}
+        ${now.saldo !== null
+          ? cell('Saldo', now.saldo, delta(before.saldo, now.saldo), now.saldo < 0 ? 'over' : '')
+          : cell('Sobra', now.sobra, delta(before.sobra, now.sobra), now.sobra !== null && now.sobra < 0 ? 'over' : '')}
+      </dl>
+      ${now.livre !== null ? `<p class="plan-line">Orçamento das compras: ${money(now.budget)}. ${now.livre >= 0 ? `<b class="save">Ainda livre: ${money(now.livre)}</b>` : `<b class="over">Acima em ${money(-now.livre)}</b>`}</p>` : ''}
+      ${now.saldoFim !== null && plan.key !== now.until ? `<p class="plan-line">Saldo previsto no fim de ${keyLabel(now.until)}: <b class="${now.saldoFim < 0 ? 'over' : ''}">${money(now.saldoFim)}</b>${delta(before.saldoFim, now.saldoFim)}</p>` : ''}`;
+  }
+
+  function renderPlanBody() {
+    const key = plan.key;
+    const f = state.finance;
+    const rows = f.entries.filter(e => e.kind !== 'gasto' && baseAmountIn(e, key) > 0)
+      .sort((a, z) => baseAmountIn(z, key) - baseAmountIn(a, key));
+    const daily = round2(f.entries.filter(e => e.kind === 'gasto').reduce((a, e) => a + entryAmountIn(e, key), 0));
+    const { y, m } = splitKey(key);
+    const its = state.items.filter(i => viewing(i) && !isSecondary(i) && i.year === y && i.month === m);
+    const months = [];
+    for (let k = todayKey(), n = 0; n < 18; n++, k = keyPlus(k, 1)) months.push(k);
+    const entryRow = e => {
+      const base = baseAmountIn(e, key);
+      const v = plan.values[e.id];
+      const adj = v !== undefined;
+      const card = cardById(e.cardId);
+      return `<li class="pl-row${adj ? ' adj' : ''}" data-plan-entry="${esc(e.id)}">
+        <div class="pl-main"><span class="pl-name">${esc(e.name)}</span>
+          <small>${FIN_MAP[e.kind].one}${card ? ` · ${esc(card.name)}` : ''}<span class="pl-normal"${adj ? '' : ' hidden'}> · normal ${money(base)}</span></small></div>
+        <div class="pl-ctrl">
+          <div class="money"><span>R$</span><input inputmode="numeric" autocomplete="off" data-plan-val value="${esc(priceToInput(adj ? v : base))}" aria-label="Valor de ${esc(e.name)} em ${keyLabel(key)}"></div>
+          <div class="pl-btns">
+            <button type="button" class="link small" data-plan-skip>Pular</button>
+            <button type="button" class="link small" data-plan-normal${adj ? '' : ' hidden'}>Normal</button>
+          </div>
+        </div>
+      </li>`;
+    };
+    const itemRow = i => `<li class="pl-row" data-plan-item="${esc(i.id)}">
+        <div class="pl-main"><span class="pl-name">${esc(i.name)}</span><small>${STATUS_MAP[i.status].label}${i.payment ? ` · ${payInfo(i).n}× de ${money(payInfo(i).pmt)}` : ''}</small></div>
+        <div class="pl-ctrl">
+          <b class="num">${money(monthCost(i))}</b>
+          <div class="select small-select"><select data-plan-move aria-label="Mover ${esc(i.name)} para outro mês">
+            ${months.map(k => `<option value="${k}"${(plan.moves[i.id] || key) === k ? ' selected' : ''}>${k === key ? 'Manter neste mês' : `Mover para ${keyLabel(k)}`}</option>`).join('')}
+          </select></div>
+        </div>
+      </li>`;
+    $('planBody').innerHTML = `
+      <p class="lbl mt">Contas do mês</p>
+      ${rows.length ? `<ul class="plan-list">${rows.map(entryRow).join('')}</ul>` : '<p class="stat-n">Nenhuma conta neste mês.</p>'}
+      ${daily ? `<p class="plan-line">Gastos do dia a dia já registrados: <b>${money(daily)}</b>. Esses são reais e não entram no ajuste.</p>` : ''}
+      <p class="lbl mt">Compras do plano</p>
+      ${its.length ? `<ul class="plan-list">${its.map(itemRow).join('')}</ul><p class="stat-n">Mover uma compra muda o prazo do item.</p>` : '<p class="stat-n">Nenhuma compra marcada para este mês.</p>'}`;
+  }
+
+  function openPlan(key) {
+    const o = state.finance.overrides[key] || {};
+    plan = { key, values: { ...o }, moves: {} };
+    $('planTitle').textContent = `Planejar ${MONTHS[splitKey(key).m - 1].toLowerCase()} de ${splitKey(key).y}`;
+    renderPlanSum();
+    renderPlanBody();
+    openSheet($('planSheet'));
+  }
+
+  $('planBody').addEventListener('input', e => {
+    const row = e.target.closest('[data-plan-entry]');
+    if (!row || !e.target.matches('[data-plan-val]')) return;
+    const ent = state.finance.entries.find(x => x.id === row.dataset.planEntry);
+    const v = toNum(e.target.value);
+    const base = baseAmountIn(ent, plan.key);
+    if (v === null || Math.abs(v - base) < 0.005) delete plan.values[ent.id]; else plan.values[ent.id] = Math.max(v, 0);
+    // Atualiza só a linha: redesenhar a lista aqui engoliria o clique no próximo botão.
+    const adj = plan.values[ent.id] !== undefined;
+    row.classList.toggle('adj', adj);
+    row.querySelector('.pl-normal').hidden = !adj;
+    row.querySelector('[data-plan-normal]').hidden = !adj;
+    renderPlanSum();
+  });
+  $('planBody').addEventListener('change', e => {
+    const row = e.target.closest('[data-plan-item]');
+    if (!row || !e.target.matches('[data-plan-move]')) return;
+    if (e.target.value === plan.key) delete plan.moves[row.dataset.planItem]; else plan.moves[row.dataset.planItem] = e.target.value;
+    renderPlanSum();
+  });
+  $('planBody').addEventListener('click', e => {
+    const row = e.target.closest('[data-plan-entry]');
+    if (!row) return;
+    const id = row.dataset.planEntry;
+    const input = row.querySelector('[data-plan-val]');
+    const ent = state.finance.entries.find(x => x.id === id);
+    if (e.target.closest('[data-plan-skip]')) { plan.values[id] = 0; input.value = ''; }
+    else if (e.target.closest('[data-plan-normal]')) { delete plan.values[id]; input.value = priceToInput(baseAmountIn(ent, plan.key)); }
+    else return;
+    const adj = plan.values[id] !== undefined;
+    if (adj && plan.values[id] === 0) input.value = '0,00';
+    row.classList.toggle('adj', adj);
+    row.querySelector('.pl-normal').hidden = !adj;
+    row.querySelector('[data-plan-normal]').hidden = !adj;
+    renderPlanSum();
+  });
+  $('planReset').addEventListener('click', () => { plan.values = {}; plan.moves = {}; renderPlanBody(); renderPlanSum(); });
+  $('planSave').addEventListener('click', () => {
+    const f = state.finance;
+    if (Object.keys(plan.values).length) f.overrides[plan.key] = { ...plan.values }; else delete f.overrides[plan.key];
+    let moved = 0;
+    Object.entries(plan.moves).forEach(([id, k]) => {
+      const it = state.items.find(i => i.id === id);
+      if (!it) return;
+      const t = splitKey(k);
+      it.year = t.y; it.month = t.m;
+      moved++;
+    });
+    const n = Object.keys(plan.values).length;
+    markChanged();
+    closeSheet();
+    renderTab();
+    toast(n || moved ? `${keyLabel(plan.key)}: ${[n ? `${n} conta${n > 1 ? 's' : ''} ajustada${n > 1 ? 's' : ''}` : '', moved ? `${moved} compra${moved > 1 ? 's' : ''} movida${moved > 1 ? 's' : ''}` : ''].filter(Boolean).join(' e ')}` : `${keyLabel(plan.key)} sem ajustes`);
+  });
 
   // ─────────────────────────────────────────────────────────
   // Ajustes
@@ -3136,6 +3377,13 @@
     if (f.paid && typeof f.paid === 'object') Object.entries(f.paid).forEach(([k, v]) => { if (/^\d{4}-\d{2}-\d{2}$/.test(String(v))) out.paid[k] = v; });
     if (f.cleared && typeof f.cleared === 'object') Object.entries(f.cleared).forEach(([k, v]) => { if (isMonthKey(v)) out.cleared[k] = v; });
     out.billsFrom = isMonthKey(f.billsFrom) ? f.billsFrom : null;
+    if (f.overrides && typeof f.overrides === 'object') Object.entries(f.overrides).forEach(([k, map]) => {
+      if (!isMonthKey(k) || !map || typeof map !== 'object') return;
+      Object.entries(map).forEach(([id, v]) => {
+        const n = Number(v);
+        if (isFinite(n) && n >= 0) (out.overrides[k] = out.overrides[k] || {})[id] = n;
+      });
+    });
     if (f.balance && typeof f.balance === 'object') {
       const bal = f.balance;
       const num = v => (v === null || v === undefined || v === '' || !isFinite(Number(v))) ? null : Number(v); // saldo pode ser negativo
@@ -3367,6 +3615,8 @@
   });
 
   $('agenda').addEventListener('click', e => {
+    const pb = e.target.closest('[data-plan-month]');
+    if (pb) { openPlan(pb.dataset.planMonth); return; }
     const sec = e.target.closest('.group');
     const info = e.target.closest('[data-info]');
     if (sec && info) {
@@ -3378,19 +3628,35 @@
       return;
     }
     if (sec && e.target.closest('.g-head')) {
-      if (sec.dataset.empty !== undefined) {
-        const open = sec.classList.contains('closed');
-        open ? agendaOpened.add(sec.dataset.key) : agendaOpened.delete(sec.dataset.key);
-        sec.classList.toggle('closed', !open);
-        sec.querySelector('.g-head').setAttribute('aria-expanded', open);
-        return;
-      }
-      setClosed(sec, !sec.classList.contains('closed'));
+      setAgendaClosed(sec, !sec.classList.contains('closed'));
+      syncAgendaToggle();
       return;
     }
     const item = e.target.closest('.item');
     if (item) openItem(item.dataset.id);
   });
+  // Recolher ou expandir todos os meses da agenda. Meses sem compra guardam o estado em
+  // agendaOpened (começam fechados); os demais, em collapsed (começam abertos).
+  function setAgendaClosed(sec, closed) {
+    const key = sec.dataset.key;
+    if (sec.dataset.empty !== undefined) closed ? agendaOpened.delete(key) : agendaOpened.add(key);
+    else closed ? collapsed.add(key) : collapsed.delete(key);
+    sec.classList.toggle('closed', closed);
+    sec.querySelector('.g-head').setAttribute('aria-expanded', !closed);
+  }
+  function syncAgendaToggle() {
+    const secs = [...$('agenda').querySelectorAll('.group')];
+    const btn = $('agendaToggleAll');
+    btn.hidden = secs.length < 2;
+    btn.textContent = secs.length && secs.every(s => s.classList.contains('closed')) ? 'Expandir tudo' : 'Recolher tudo';
+  }
+  $('agendaToggleAll').addEventListener('click', () => {
+    const secs = [...$('agenda').querySelectorAll('.group')];
+    const allClosed = secs.every(s => s.classList.contains('closed'));
+    secs.forEach(s => setAgendaClosed(s, !allClosed));
+    syncAgendaToggle();
+  });
+
   $('agendaScope').addEventListener('click', e => {
     if (e.target.closest('#agendaSecBtn')) { agendaSecondary = !agendaSecondary; renderAgenda(); }
   });

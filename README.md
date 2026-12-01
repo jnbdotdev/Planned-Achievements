@@ -7,7 +7,7 @@ Compras pequenas (abaixo de R$ 100, por padrão) viram **itens secundários**: f
 ## Abas
 
 - **Itens:** a lista inteira, numa lista geral ou agrupada por categoria, urgência ou tier (faixa de preço). Busca, ordenação (preço, urgência, prazo, nome) e filtros por status, valor e principais/secundários.
-- **Agenda:** todos os meses, do atual até 12 meses à frente (ou até a última compra com mês). Todo mês mostra três números, sempre no mesmo lugar: **compras** (o que sai no mês com as compras do plano), **contas** (despesas do mês) e **saldo** (o saldo previsto no fim do mês; sem saldo atual informado, a sobra do mês). Meses sem compras aparecem recolhidos; ao abrir, mostram a lista de contas. Quando o dinheiro fica negativo antes do salário, o mês avisa "aperto na 1ª quinzena". O botão **i** abre o detalhe: o que entra, contas, compras, parcelas, sobra, saldo no dia 15 e no fim do mês, orçamento e quanto ainda está livre. Itens com o prazo vencido aparecem primeiro, em **Atrasados**, e itens só com o ano ficam em "sem mês definido".
+- **Agenda:** todos os meses, cada um com um lápis para planejar ajustes só nele, e o botão Recolher tudo / Expandir tudo no topo, do atual até 12 meses à frente (ou até a última compra com mês). Todo mês mostra três números, sempre no mesmo lugar: **compras** (o que sai no mês com as compras do plano, incluindo as parcelas de compras de meses anteriores, que também entram na fatura do cartão escolhido), **contas** (despesas do mês) e **saldo** (o saldo previsto no fim do mês; sem saldo atual informado, a sobra do mês). Meses sem compras aparecem recolhidos; ao abrir, mostram a lista de contas. Quando o dinheiro fica negativo antes do salário, o mês avisa "aperto na 1ª quinzena". O botão **i** abre o detalhe: o que entra, contas, compras, parcelas, sobra, saldo no dia 15 e no fim do mês, orçamento e quanto ainda está livre. Itens com o prazo vencido aparecem primeiro, em **Atrasados**, e itens só com o ano ficam em "sem mês definido".
 - **Painel:** previsto no ano, quanto falta pagar, quanto já foi gasto, quanto foi economizado ou pago a mais, o orçamento mês a mês e a comparação previsto × pago de cada compra. Os secundários aparecem à parte.
 - **Finanças:** a visão geral do dinheiro: salário, quanto entra, sai e sobra no ano, contas a pagar, bancos e cartões e o mês a mês (inteiro ou por quinzena).
 - **Despesas:** os gastos e as contas em detalhe: linha do tempo, gasto por categoria, gastos do dia a dia, resumo do ano e categorias.
@@ -61,6 +61,16 @@ As faturas dos cartões, em Contas a pagar, só trazem compras do plano já marc
 **Quinzenas.** Toda despesa pode ter a quinzena do vencimento. Na visão "Quinzenas" do mês a mês aparece, para cada metade do mês, o que entra, o que sai (despesas e compras do plano) e o que fica. A 1ª quinzena começa com o que sobrou do mês anterior, porque quem recebe no fim do mês paga as contas do começo do mês seguinte com esse dinheiro. O app avisa quando falta dinheiro na 1ª.
 
 **Bancos e cartões.** Cadastre os bancos e os cartões de cada um, com o dia do vencimento e, se quiser, o limite. Despesas, parcelamentos, dívidas e compras parceladas do plano podem ser vinculados a um cartão. Tudo o que cai num cartão no mês vira uma fatura, que vence no dia dele. Para cada cartão o app mostra a fatura do mês e quanto do limite já está comprometido com parcelas futuras.
+
+## Planejar um mês
+
+Para fazer o mês caber no orçamento sem mexer no resto do ano, toque no lápis de um mês na Agenda, ou no próprio mês no "Mês a mês" de Finanças. Abre o painel **Planejar o mês**:
+
+- Cada conta do mês aparece com o valor daquele mês. Dá para digitar outro valor (luz mais alta no inverno, menos lazer em março), tocar em **Pular** para zerar só ali ou em **Normal** para voltar ao valor de sempre.
+- Cada compra do plano marcada para o mês pode ser movida para outro mês. Isso muda o prazo do item.
+- No topo, contas, compras e saldo se atualizam enquanto você mexe, com a diferença em relação ao plano atual, quanto ainda está livre no orçamento e como fica o saldo no fim do período.
+
+Nada muda até tocar em **Salvar**. Os ajustes valem só para aquele mês: os outros continuam com o valor normal da despesa. Meses ajustados mostram "com ajustes" na Agenda, e a despesa mostra em quantos meses foi ajustada na aba Despesas. Gastos do dia a dia são reais e ficam de fora do ajuste.
 
 ## Contas a pagar
 
