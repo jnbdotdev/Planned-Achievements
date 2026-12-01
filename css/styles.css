@@ -1140,3 +1140,48 @@ select:disabled { opacity: .6; }
 @media (min-width: 900px) {
   :root[data-density="compacta"] .groups { grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; }
 }
+
+/* ── Extrato do mês na agenda ─────────────────────────────────── */
+.m-sec { margin: 12px 16px 4px; }
+.stmt { padding: 0 16px 14px; }
+.stmt .m-sec { margin-left: 0; margin-right: 0; }
+.g-inner ul + .stmt { border-top: 1px solid var(--line); margin-top: 4px; }
+.st-sum { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0; margin: 6px 0 8px; padding: 10px 0; border-radius: 14px; background: var(--surface-2); }
+.st-sum.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.st-sum > div { padding: 0 10px; min-width: 0; }
+.st-sum > div + div { border-left: 1px solid var(--line); }
+.st-sum dt { font-size: .68rem; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--muted); }
+.st-sum dd { margin: 2px 0 0; font-weight: 700; font-size: clamp(.72rem, 3.2cqi, .92rem); white-space: nowrap; }
+.st-sum dd.save { color: var(--u-baixa); }
+.st-list { list-style: none; margin: 0; padding: 0; }
+.st-list li { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto auto; gap: 8px; align-items: baseline; padding: 7px 0; border-top: 1px solid var(--line); font-size: .88rem; }
+.st-list.no-bal li { grid-template-columns: 40px minmax(0, 1fr) auto; }
+.st-list li:first-child { border-top: 0; }
+.st-date { color: var(--muted); font-size: .78rem; }
+.st-desc { min-width: 0; overflow-wrap: anywhere; }
+.st-desc small { display: block; font-size: .74rem; color: var(--muted); }
+.st-val { font-weight: 600; white-space: nowrap; }
+.st-ev.in .st-val { color: var(--u-baixa); }
+.st-ev.out .st-val { color: var(--debit); }
+.st-bal { font-weight: 700; min-width: 78px; text-align: right; white-space: nowrap; }
+.st-edge { background: var(--surface-2); border-radius: 10px; border-top: 0 !important; margin: 4px 0; padding-left: 8px !important; padding-right: 8px !important; }
+.st-edge + li { border-top: 0; }
+.st-edge .st-desc { font-weight: 700; }
+.st-empty { display: block !important; color: var(--muted); }
+.st-note { margin: 8px 0 0; font-size: .82rem; color: var(--muted); }
+.st-note.over { color: var(--u-alta); font-weight: 600; }
+.st-budget { margin: 10px 0 0; padding-top: 10px; border-top: 1px dashed var(--line); font-size: .85rem; color: var(--muted); }
+.st-budget b { color: var(--ink); }
+.st-budget b.save { color: var(--u-baixa); }
+.st-budget b.over { color: var(--u-alta); }
+@container (max-width: 420px) {
+  /* Bloco estreito: o saldo desce para baixo do valor e a descrição ganha espaço. */
+  .st-list li { grid-template-columns: 38px minmax(0, 1fr) auto; row-gap: 0; }
+  .st-list .st-bal { grid-column: 3; grid-row: 2; min-width: 0; font-size: .76rem; font-weight: 600; color: var(--muted); }
+  .st-list .st-bal.over { color: var(--u-alta); }
+  .st-list .st-bal::before { content: "saldo "; font-weight: 400; }
+  .st-list .st-desc { grid-row: 1 / span 2; }
+  .st-list .st-date { grid-row: 1 / span 2; }
+  .st-edge .st-bal { grid-row: 1; grid-column: 3; font-size: .92rem; color: var(--ink); }
+  .st-edge .st-bal::before { content: ""; }
+}
