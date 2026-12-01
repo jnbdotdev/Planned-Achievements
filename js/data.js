@@ -58,6 +58,23 @@ const DEFAULT_SETTINGS = {
   // gráficos: 'aprovado', 'planejado' e 'adiado'. Compras feitas sempre entram.
   viewPending: ['aprovado', 'planejado', 'adiado'],
 
+  // Aparência e região (menu ☰). theme: 'auto' segue o celular; 'light' ou 'dark' fixa.
+  // currency é o código ISO da moeda; numberFormat decide separadores e posição do símbolo.
+  theme: 'auto',
+  currency: 'BRL',
+  numberFormat: 'pt-BR',
+  textSize: 'normal',       // 'normal', 'grande' ou 'maior'
+  density: 'confortavel',   // 'confortavel' ou 'compacta'
+  hideValues: false,        // borra os valores (botão de olho no topo)
+
+  // Planejamento (menu ☰).
+  monthStartDay: 1,         // dia em que o mês financeiro começa (1 a 28), ex.: o dia do salário
+  agendaMonths: 12,         // quantos meses a agenda mostra à frente: 6, 12 ou 24
+  closeDays: 7,             // a fatura fecha quantos dias antes do vencimento (cada cartão pode mudar)
+  startTab: 'agenda',       // aba que abre quando o app começa
+  backupReminderDays: 15,   // avisa quando o último backup tem mais que isso; 0 desliga
+  lastBackupAt: null,       // preenchido sozinho ao exportar
+
   // Guarda a lista no navegador deste aparelho (o JSON continua sendo o backup).
   storeLocally: true
 };

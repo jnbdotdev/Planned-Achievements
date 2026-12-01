@@ -27,6 +27,33 @@ Compras pequenas (abaixo de R$ 100, por padrão) viram **itens secundários**: f
 
 Tier e "secundário" também são calculados: saem do preço previsto e dos ajustes.
 
+## Menu (☰)
+
+**Aparência**
+- **Tema:** automático (segue o celular), claro ou escuro.
+- **Tamanho do texto:** normal, grande ou maior. O app inteiro acompanha.
+- **Densidade:** confortável ou compacta. A compacta tira respiro e, no computador, cabe mais meses por linha na agenda.
+- **Ocultar valores:** troca todos os números por bolinhas, para abrir o app em público. Também pelo botão de olho no topo.
+
+**Região**
+- **Moeda:** real, dólar, euro, libra, peso e outras. Trocar a moeda muda só o símbolo; os valores salvos não são convertidos.
+- **Formato dos números:** separadores e posição do símbolo de cada país. Dólar no formato brasileiro aparece como US$ 1.234,56; no americano, $1,234.56. Os campos de valor seguem o formato escolhido.
+
+**Planejamento**
+- **Mês financeiro:** o dia em que o mês começa. Com o dia 20, por exemplo, "março" vai de 20/mar a 19/abr: o salário que cai no dia 20 paga as contas que vencem até o dia 19 seguinte. Agenda, finanças, orçamento e gráficos passam a contar por esse mês, e cada mês mostra o período ao lado do nome. Contas a pagar e faturas continuam com as datas reais. A visão por quinzena só existe com o mês começando no dia 1.
+- **Meses na agenda:** 6, 12 ou 24.
+- **Fechamento da fatura:** quantos dias antes do vencimento a fatura fecha. É o padrão; cada cartão pode ter o seu no cadastro.
+- **Abrir o app em:** a aba que aparece primeiro. O padrão é a Agenda.
+
+**Backup**
+- **Lembrete de backup:** a cada 7, 15 ou 30 dias, ou desligado. Quando passa do prazo, aparece um aviso no topo com o atalho para exportar.
+
+**Dados:** exportar, copiar e importar o JSON. As escolhas acima vão junto no arquivo.
+
+## Idiomas
+
+Os textos estão sendo levados para `js/i18n.js`, um dicionário por idioma, para o app poder ser traduzido. Os textos fixos da página já saem de lá; os montados pelo `app.js` vêm a seguir. Depois disso entram o inglês e o espanhol, com o seletor no menu, e por fim o chinês simplificado.
+
 ## Aprovado × planejado
 
 Agenda, Painel, Finanças e Despesas têm no topo o filtro **Considerar**, com Aprovados, Planejados e Adiados. Ele decide quais compras ainda não feitas entram nos números: totais, orçamento do mês, parcelas, quinzenas e gráficos. Com só Aprovados marcado, a página mostra o que já está decidido; marcando Planejados também, mostra o cenário com tudo o que está em estudo. Compras feitas sempre entram, e a escolha vale para as quatro abas e fica guardada.
@@ -136,6 +163,7 @@ A página abre vazia de propósito. A lista de verdade fica no seu aparelho e no
 - `css/styles.css`: cores, tamanhos e o layout de celular e desktop.
 - `js/data.js`: valores padrão dos ajustes (e a lista inicial, vazia).
 - `js/app.js`: tudo o que a página faz.
+- `js/i18n.js`: os textos da interface, por idioma.
 - `manifest.webmanifest` e `sw.js`: instalação como app e modo offline.
 - `assets/`: os ícones.
 

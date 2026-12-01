@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#F3F5F8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0E131D" media="(prefers-color-scheme: dark)">
-<title>Planned Achievements</title>
+<title data-i18n="geral.planned_achievements">Planned Achievements</title>
 <meta name="description" content="Planejamento de grandes compras: prazo, status, parcelas, finanças pessoais e orçamento mensal.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
@@ -23,18 +23,22 @@
 <div class="wrap">
   <header class="top">
     <div class="top-row">
-      <h1>Planned Achievements</h1>
-      <button class="icon-btn" id="menuBtn" type="button" aria-label="Abrir menu" aria-haspopup="dialog" aria-controls="dataSheet">
+      <h1 data-i18n="geral.planned_achievements">Planned Achievements</h1>
+      <button data-i18n-aria-label="geral.ocultar_valores" data-i18n-title="geral.ocultar_valores" class="icon-btn" id="eyeBtn" type="button" aria-pressed="false" aria-label="Ocultar valores" title="Ocultar valores">
+        <svg class="eye-open" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+        <svg class="eye-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4M6.2 6.2C3.6 8 2 12 2 12s3.6 7 10 7c1.8 0 3.4-.5 4.7-1.3M9.9 9.9a3 3 0 0 0 4.2 4.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+      <button data-i18n-aria-label="geral.abrir_menu" class="icon-btn" id="menuBtn" type="button" aria-label="Abrir menu" aria-haspopup="dialog" aria-controls="dataSheet">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
       </button>
     </div>
-    <nav class="tabs" id="tabs" role="tablist" aria-label="Seções">
-      <button type="button" role="tab" data-tab="itens" aria-selected="true" aria-controls="pane-itens">Itens</button>
-      <button type="button" role="tab" data-tab="agenda" aria-selected="false" aria-controls="pane-agenda">Agenda</button>
-      <button type="button" role="tab" data-tab="painel" aria-selected="false" aria-controls="pane-painel">Painel</button>
-      <button type="button" role="tab" data-tab="financas" aria-selected="false" aria-controls="pane-financas">Finanças</button>
-      <button type="button" role="tab" data-tab="despesas" aria-selected="false" aria-controls="pane-despesas">Despesas</button>
-      <button type="button" role="tab" data-tab="ajustes" aria-selected="false" aria-controls="pane-ajustes">Ajustes</button>
+    <nav data-i18n-aria-label="aba.secoes" class="tabs" id="tabs" role="tablist" aria-label="Seções">
+      <button data-i18n="aba.itens" type="button" role="tab" data-tab="itens" aria-selected="true" aria-controls="pane-itens">Itens</button>
+      <button data-i18n="aba.agenda" type="button" role="tab" data-tab="agenda" aria-selected="false" aria-controls="pane-agenda">Agenda</button>
+      <button data-i18n="aba.painel" type="button" role="tab" data-tab="painel" aria-selected="false" aria-controls="pane-painel">Painel</button>
+      <button data-i18n="aba.financas" type="button" role="tab" data-tab="financas" aria-selected="false" aria-controls="pane-financas">Finanças</button>
+      <button data-i18n="aba.despesas" type="button" role="tab" data-tab="despesas" aria-selected="false" aria-controls="pane-despesas">Despesas</button>
+      <button data-i18n="aba.ajustes" type="button" role="tab" data-tab="ajustes" aria-selected="false" aria-controls="pane-ajustes">Ajustes</button>
     </nav>
     <p class="backup" id="dirty"></p>
   </header>
@@ -46,43 +50,43 @@
     <div class="bar" id="bar" aria-hidden="true"></div>
 
     <div class="seg-wrap">
-      <nav class="seg" id="seg" role="tablist" aria-label="Organizar por" style="--n:4">
+      <nav data-i18n-aria-label="itens.organizar" class="seg" id="seg" role="tablist" aria-label="Organizar por" style="--n:4">
         <span class="pill" aria-hidden="true"></span>
-        <button type="button" role="tab" data-view="lista" aria-selected="true">Lista</button>
-        <button type="button" role="tab" data-view="categoria" aria-selected="false">Categoria</button>
-        <button type="button" role="tab" data-view="urgencia" aria-selected="false">Urgência</button>
-        <button type="button" role="tab" data-view="tier" aria-selected="false">Tier</button>
+        <button data-i18n="itens.lista" type="button" role="tab" data-view="lista" aria-selected="true">Lista</button>
+        <button data-i18n="itens.categoria" type="button" role="tab" data-view="categoria" aria-selected="false">Categoria</button>
+        <button data-i18n="itens.urgencia" type="button" role="tab" data-view="urgencia" aria-selected="false">Urgência</button>
+        <button data-i18n="itens.tier" type="button" role="tab" data-view="tier" aria-selected="false">Tier</button>
       </nav>
     </div>
 
-    <section class="tools" aria-label="Busca e filtros">
+    <section data-i18n-aria-label="itens.busca_filtros" class="tools" aria-label="Busca e filtros">
       <div class="search">
         <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M13.2 13.2 17 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-        <input id="qAll" type="search" placeholder="Buscar em todos os itens" aria-label="Buscar em todos os itens" autocomplete="off">
+        <input data-i18n-placeholder="itens.buscar_todos_itens" data-i18n-aria-label="itens.buscar_todos_itens" id="qAll" type="search" placeholder="Buscar em todos os itens" aria-label="Buscar em todos os itens" autocomplete="off">
       </div>
       <div class="tools-row">
-        <div class="select"><select id="sortAll" aria-label="Ordenar itens"></select></div>
+        <div class="select"><select data-i18n-aria-label="itens.ordenar_itens" id="sortAll" aria-label="Ordenar itens"></select></div>
         <button type="button" class="tool-btn" id="filterBtn" aria-expanded="false" aria-controls="filterPanel">Filtros<span class="badge" id="filterBadge" hidden></span></button>
       </div>
       <div class="collapse-panel filter-panel" id="filterPanel">
         <div><div class="filter-body">
           <div>
-            <p class="lbl">Mostrar</p>
-            <div class="mini-seg" id="scopeSeg" role="radiogroup" aria-label="Quais itens mostrar">
-              <button type="button" role="radio" data-scope="principais" aria-checked="true">Principais</button>
-              <button type="button" role="radio" data-scope="secundarios" aria-checked="false">Secundários</button>
-              <button type="button" role="radio" data-scope="todos" aria-checked="false">Todos</button>
+            <p data-i18n="itens.mostrar" class="lbl">Mostrar</p>
+            <div data-i18n-aria-label="itens.quais_itens_mostrar" class="mini-seg" id="scopeSeg" role="radiogroup" aria-label="Quais itens mostrar">
+              <button data-i18n="itens.principais" type="button" role="radio" data-scope="principais" aria-checked="true">Principais</button>
+              <button data-i18n="itens.secundarios" type="button" role="radio" data-scope="secundarios" aria-checked="false">Secundários</button>
+              <button data-i18n="itens.todos" type="button" role="radio" data-scope="todos" aria-checked="false">Todos</button>
             </div>
           </div>
           <div>
-            <p class="lbl">Status</p>
-            <div class="fchips" id="statusFilter" role="group" aria-label="Filtrar por status"></div>
+            <p data-i18n="itens.status" class="lbl">Status</p>
+            <div data-i18n-aria-label="itens.filtrar_status" class="fchips" id="statusFilter" role="group" aria-label="Filtrar por status"></div>
           </div>
           <div>
-            <p class="lbl">Valor previsto</p>
+            <p data-i18n="itens.valor_previsto" class="lbl">Valor previsto</p>
             <div class="range">
-              <div class="money"><span>R$</span><input id="minAll" inputmode="numeric" placeholder="mínimo" aria-label="Valor mínimo" autocomplete="off"></div>
-              <div class="money"><span>R$</span><input id="maxAll" inputmode="numeric" placeholder="máximo" aria-label="Valor máximo" autocomplete="off"></div>
+              <div class="money"><span>R$</span><input data-i18n-placeholder="itens.minimo" data-i18n-aria-label="itens.valor_minimo" id="minAll" inputmode="numeric" placeholder="mínimo" aria-label="Valor mínimo" autocomplete="off"></div>
+              <div class="money"><span>R$</span><input data-i18n-placeholder="itens.maximo" data-i18n-aria-label="itens.valor_maximo" id="maxAll" inputmode="numeric" placeholder="máximo" aria-label="Valor máximo" autocomplete="off"></div>
             </div>
           </div>
         </div></div>
@@ -90,8 +94,8 @@
     </section>
 
     <div class="list-head">
-      <button type="button" class="link" id="clearAll" hidden>Limpar filtros</button>
-      <button type="button" class="link" id="toggleAll">Recolher tudo</button>
+      <button data-i18n="itens.limpar_filtros" type="button" class="link" id="clearAll" hidden>Limpar filtros</button>
+      <button data-i18n="itens.recolher_tudo" type="button" class="link" id="toggleAll">Recolher tudo</button>
     </div>
 
     <main class="groups" id="groups"></main>
@@ -104,7 +108,7 @@
     <p class="meta" id="agendaMeta"></p>
     <p class="scope-note" id="agendaScope"></p>
     <div class="list-head">
-      <button type="button" class="link" id="agendaToggleAll">Recolher tudo</button>
+      <button data-i18n="agenda.recolher_tudo" type="button" class="link" id="agendaToggleAll">Recolher tudo</button>
     </div>
     <div class="groups" id="agenda"></div>
   </section>
@@ -112,8 +116,8 @@
   <!-- ── Painel ────────────────────────────────────────── -->
   <section class="pane" id="pane-painel" role="tabpanel" hidden>
     <div class="panel-head">
-      <p class="eyebrow">Painel do ano</p>
-      <div class="select year-select"><select id="panelYear" aria-label="Ano do painel"></select></div>
+      <p data-i18n="painel.painel_ano" class="eyebrow">Painel do ano</p>
+      <div class="select year-select"><select data-i18n-aria-label="painel.ano_painel" id="panelYear" aria-label="Ano do painel"></select></div>
     </div>
     <div class="plan-filter" data-plan-filter></div>
     <div id="panel"></div>
@@ -122,8 +126,8 @@
   <!-- ── Finanças: salário, despesas e quanto sobra por mês ── -->
   <section class="pane" id="pane-financas" role="tabpanel" hidden>
     <div class="panel-head">
-      <p class="eyebrow">Finanças pessoais</p>
-      <div class="select year-select"><select id="finYear" aria-label="Ano das finanças"></select></div>
+      <p data-i18n="financas.financas_pessoais" class="eyebrow">Finanças pessoais</p>
+      <div class="select year-select"><select data-i18n-aria-label="financas.ano_financas" id="finYear" aria-label="Ano das finanças"></select></div>
     </div>
     <div class="plan-filter" data-plan-filter></div>
     <div id="finance"></div>
@@ -132,20 +136,20 @@
   <!-- ── Despesas: gastos, categorias e gráficos ──────────── -->
   <section class="pane" id="pane-despesas" role="tabpanel" hidden>
     <div class="panel-head">
-      <p class="eyebrow">Despesas e gastos</p>
-      <div class="select year-select"><select id="expYear" aria-label="Ano das despesas"></select></div>
+      <p data-i18n="despesas.despesas_gastos" class="eyebrow">Despesas e gastos</p>
+      <div class="select year-select"><select data-i18n-aria-label="despesas.ano_despesas" id="expYear" aria-label="Ano das despesas"></select></div>
     </div>
     <div class="plan-filter" data-plan-filter></div>
     <div class="exp-actions">
-      <button type="button" class="btn primary" data-fin-add="gasto">Registrar gasto</button>
-      <button type="button" class="ghost no-mt" data-fin-add="">Outra despesa</button>
+      <button data-i18n="despesas.registrar_gasto" type="button" class="btn primary" data-fin-add="gasto">Registrar gasto</button>
+      <button data-i18n="despesas.outra_despesa" type="button" class="ghost no-mt" data-fin-add="">Outra despesa</button>
     </div>
     <div id="expenses"></div>
   </section>
 
   <!-- ── Ajustes ───────────────────────────────────────── -->
   <section class="pane" id="pane-ajustes" role="tabpanel" hidden>
-    <p class="pane-intro">Valores que mudam de pessoa para pessoa. Cada mudança vale na hora e vai junto no JSON exportado.</p>
+    <p data-i18n="ajustes.valores_mudam_pessoa_pessoa_cada" class="pane-intro">Valores que mudam de pessoa para pessoa. Cada mudança vale na hora e vai junto no JSON exportado.</p>
     <div id="settings"></div>
   </section>
 </div>
@@ -159,85 +163,85 @@
 
 <section class="sheet" id="itemSheet" role="dialog" aria-modal="true" aria-labelledby="itemTitle" tabindex="-1">
   <div class="grab"></div>
-  <h2 id="itemTitle">Novo item</h2>
+  <h2 data-i18n="item.novo_item" id="itemTitle">Novo item</h2>
   <form id="itemForm" novalidate>
     <div class="field">
-      <label class="lbl" for="fName">Nome</label>
-      <input id="fName" autocomplete="off" placeholder="Ex.: Notebook">
+      <label data-i18n="item.nome" class="lbl" for="fName">Nome</label>
+      <input data-i18n-placeholder="item.ex_notebook" id="fName" autocomplete="off" placeholder="Ex.: Notebook">
     </div>
     <div class="field">
-      <label class="lbl" for="fPrice">Preço previsto</label>
+      <label data-i18n="item.preco_previsto" class="lbl" for="fPrice">Preço previsto</label>
       <div class="money"><span>R$</span><input id="fPrice" inputmode="numeric" autocomplete="off" placeholder="0,00"></div>
       <p class="hint" id="tierHint"></p>
-      <label class="check" id="keepMainRow" hidden><input type="checkbox" id="fKeepMain"><span>Manter como item principal mesmo assim</span></label>
+      <label class="check" id="keepMainRow" hidden><input type="checkbox" id="fKeepMain"><span data-i18n="item.manter_como_item_principal_mesmo">Manter como item principal mesmo assim</span></label>
     </div>
     <fieldset class="field">
-      <legend class="lbl">Prazo</legend>
+      <legend data-i18n="item.prazo" class="lbl">Prazo</legend>
       <div class="prazo">
-        <div class="select"><select id="fYear" aria-label="Ano"></select></div>
-        <div class="select"><select id="fMonth" aria-label="Mês"></select></div>
-        <div class="select"><select id="fHalf" aria-label="Quinzena">
-          <option value="">Quinzena</option>
-          <option value="1">1ª quinzena</option>
-          <option value="2">2ª quinzena</option>
+        <div class="select"><select data-i18n-aria-label="item.ano" id="fYear" aria-label="Ano"></select></div>
+        <div class="select"><select data-i18n-aria-label="item.mes" id="fMonth" aria-label="Mês"></select></div>
+        <div class="select"><select data-i18n-aria-label="item.quinzena" id="fHalf" aria-label="Quinzena">
+          <option data-i18n="item.quinzena" value="">Quinzena</option>
+          <option data-i18n="item.1_quinzena" value="1">1ª quinzena</option>
+          <option data-i18n="item.2_quinzena" value="2">2ª quinzena</option>
         </select></div>
       </div>
-      <p class="hint">O ano é obrigatório. Mês e quinzena deixam a agenda e o painel mais precisos.</p>
+      <p data-i18n="item.ano_obrigatorio_mes_quinzena_deixam" class="hint">O ano é obrigatório. Mês e quinzena deixam a agenda e o painel mais precisos.</p>
     </fieldset>
     <fieldset class="field">
-      <legend class="lbl">Pagamento</legend>
-      <div class="select"><select id="fPayMethod" aria-label="Forma de pagamento"></select></div>
+      <legend data-i18n="item.pagamento" class="lbl">Pagamento</legend>
+      <div class="select"><select data-i18n-aria-label="item.forma_pagamento" id="fPayMethod" aria-label="Forma de pagamento"></select></div>
       <div class="pay-box" id="payBox" hidden>
         <div class="pay-grid">
           <div>
-            <label class="lbl" for="fPayN">Parcelas</label>
+            <label data-i18n="item.parcelas" class="lbl" for="fPayN">Parcelas</label>
             <input id="fPayN" type="number" min="2" max="420" step="1" inputmode="numeric">
           </div>
           <div>
-            <label class="lbl" for="fPayRate">Juros</label>
+            <label data-i18n="item.juros" class="lbl" for="fPayRate">Juros</label>
             <div class="rate">
               <div class="pct"><input id="fPayRate" inputmode="decimal" autocomplete="off" placeholder="0"><span>%</span></div>
-              <div class="select"><select id="fPayUnit" aria-label="Período dos juros"><option value="am">ao mês</option><option value="aa">ao ano</option></select></div>
+              <div class="select"><select data-i18n-aria-label="item.periodo_juros" id="fPayUnit" aria-label="Período dos juros"><option data-i18n="item.ao_mes" value="am">ao mês</option><option data-i18n="item.ao_ano" value="aa">ao ano</option></select></div>
             </div>
           </div>
           <div>
-            <label class="lbl" for="fPayDown">Entrada</label>
-            <div class="money"><span>R$</span><input id="fPayDown" inputmode="numeric" autocomplete="off" placeholder="sem entrada"></div>
+            <label data-i18n="item.entrada" class="lbl" for="fPayDown">Entrada</label>
+            <div class="money"><span>R$</span><input data-i18n-placeholder="item.sem_entrada" id="fPayDown" inputmode="numeric" autocomplete="off" placeholder="sem entrada"></div>
           </div>
           <div>
-            <label class="lbl" for="fPayFirst">1ª parcela</label>
-            <div class="select"><select id="fPayFirst"><option value="1">No mês seguinte</option><option value="0">No mês da compra</option></select></div>
+            <label data-i18n="item.1_parcela" class="lbl" for="fPayFirst">1ª parcela</label>
+            <div class="select"><select id="fPayFirst"><option data-i18n="item.mes_seguinte" value="1">No mês seguinte</option><option data-i18n="item.mes_compra" value="0">No mês da compra</option></select></div>
           </div>
         </div>
         <div class="field mt-s" id="payCardBox" hidden>
-          <label class="lbl" for="fPayCard">Cartão</label>
+          <label data-i18n="item.cartao" class="lbl" for="fPayCard">Cartão</label>
           <div class="select"><select id="fPayCard"></select></div>
         </div>
         <p class="hint pay-hint" id="payHint"></p>
       </div>
     </fieldset>
     <div class="field">
-      <label class="lbl" for="fCat">Categoria</label>
+      <label data-i18n="item.categoria" class="lbl" for="fCat">Categoria</label>
       <div class="select"><select id="fCat"></select></div>
-      <input id="fNewCat" class="mt" autocomplete="off" placeholder="Nome da nova categoria" hidden>
+      <input data-i18n-placeholder="item.nome_nova_categoria" id="fNewCat" class="mt" autocomplete="off" placeholder="Nome da nova categoria" hidden>
     </div>
     <fieldset class="field">
-      <legend class="lbl">Urgência</legend>
+      <legend data-i18n="item.urgencia" class="lbl">Urgência</legend>
       <div class="opts" id="urgOpts"></div>
     </fieldset>
     <fieldset class="field">
-      <legend class="lbl">Status</legend>
+      <legend data-i18n="item.status" class="lbl">Status</legend>
       <div class="opts status-opts" id="statusOpts"></div>
       <p class="hint" id="statusHint"></p>
     </fieldset>
     <div class="purchase" id="purchase" hidden>
       <div class="pair">
         <div class="field">
-          <label class="lbl" for="fPaid">Valor pago</label>
+          <label data-i18n="item.valor_pago" class="lbl" for="fPaid">Valor pago</label>
           <div class="money"><span>R$</span><input id="fPaid" inputmode="numeric" autocomplete="off" placeholder="0,00"></div>
         </div>
         <div class="field">
-          <label class="lbl" for="fPaidAt">Data da compra</label>
+          <label data-i18n="item.data_compra" class="lbl" for="fPaidAt">Data da compra</label>
           <input id="fPaidAt" type="date">
         </div>
       </div>
@@ -245,167 +249,174 @@
     </div>
     <p class="err" id="formErr" role="alert"></p>
     <div class="actions">
-      <button type="button" class="btn danger" id="delBtn">Excluir</button>
-      <button type="submit" class="btn primary" id="saveBtn">Salvar</button>
+      <button data-i18n="item.excluir" type="button" class="btn danger" id="delBtn">Excluir</button>
+      <button data-i18n="despesa.salvar" type="submit" class="btn primary" id="saveBtn">Salvar</button>
     </div>
   </form>
 </section>
 
 <section class="sheet" id="finSheet" role="dialog" aria-modal="true" aria-labelledby="finTitle" tabindex="-1">
   <div class="grab"></div>
-  <h2 id="finTitle">Nova despesa</h2>
+  <h2 data-i18n="despesa.nova_despesa" id="finTitle">Nova despesa</h2>
   <form id="finForm" novalidate>
     <div class="field">
-      <label class="lbl" for="eKind">Tipo</label>
+      <label data-i18n="despesa.tipo" class="lbl" for="eKind">Tipo</label>
       <div class="select"><select id="eKind"></select></div>
       <p class="hint" id="eKindHint"></p>
     </div>
     <div class="field" data-shape="mensal">
-      <p class="lbl">Frequência</p>
-      <div class="mini-seg" id="eFreq" role="radiogroup" aria-label="Frequência da despesa">
-        <button type="button" role="radio" data-freq="mensal" aria-checked="true">Mensal</button>
-        <button type="button" role="radio" data-freq="anual" aria-checked="false">Anual</button>
+      <p data-i18n="despesa.frequencia" class="lbl">Frequência</p>
+      <div data-i18n-aria-label="despesa.frequencia_despesa" class="mini-seg" id="eFreq" role="radiogroup" aria-label="Frequência da despesa">
+        <button data-i18n="despesa.mensal" type="button" role="radio" data-freq="mensal" aria-checked="true">Mensal</button>
+        <button data-i18n="despesa.anual" type="button" role="radio" data-freq="anual" aria-checked="false">Anual</button>
       </div>
     </div>
     <div class="field">
-      <label class="lbl" for="eName">Nome</label>
-      <input id="eName" autocomplete="off" placeholder="Ex.: Aluguel">
+      <label data-i18n="despesa.nome" class="lbl" for="eName">Nome</label>
+      <input data-i18n-placeholder="despesa.ex_aluguel" id="eName" autocomplete="off" placeholder="Ex.: Aluguel">
     </div>
     <div class="field">
-      <label class="lbl" for="eAmount" id="eAmountLbl">Valor por mês</label>
+      <label data-i18n="despesa.valor_mes" class="lbl" for="eAmount" id="eAmountLbl">Valor por mês</label>
       <div class="money"><span>R$</span><input id="eAmount" inputmode="numeric" autocomplete="off" placeholder="0,00"></div>
     </div>
     <div class="field" id="eAnnBox" hidden>
-      <label class="lbl" for="eAnnMonth">Mês em que paga</label>
+      <label data-i18n="despesa.mes_paga" class="lbl" for="eAnnMonth">Mês em que paga</label>
       <div class="select"><select id="eAnnMonth"></select></div>
-      <p class="hint">Se for parcelar, é o mês da 1ª parcela.</p>
+      <p data-i18n="despesa.for_parcelar_mes_1_parcela" class="hint">Se for parcelar, é o mês da 1ª parcela.</p>
     </div>
     <div data-shape="mensal">
       <div class="pair">
-        <div class="field"><label class="lbl" for="eStart">Começa em</label><input id="eStart" type="month"></div>
-        <div class="field"><label class="lbl" for="eEnd">Termina em</label><input id="eEnd" type="month"></div>
+        <div class="field"><label data-i18n="despesa.comeca" class="lbl" for="eStart">Começa em</label><input id="eStart" type="month"></div>
+        <div class="field"><label data-i18n="despesa.termina" class="lbl" for="eEnd">Termina em</label><input id="eEnd" type="month"></div>
       </div>
-      <p class="hint shape-hint" id="eRangeHint">Sem datas, vale para todos os meses. Só o início ou só o fim também serve.</p>
+      <p data-i18n="despesa.sem_datas_vale_todos_meses" class="hint shape-hint" id="eRangeHint">Sem datas, vale para todos os meses. Só o início ou só o fim também serve.</p>
     </div>
     <div class="pair" data-shape="parcelas">
-      <div class="field"><label class="lbl" for="ePStart">Próxima parcela</label><input id="ePStart" type="month"></div>
-      <div class="field"><label class="lbl" for="eCount">Parcelas restantes</label><input id="eCount" type="number" min="1" max="420" step="1" inputmode="numeric"></div>
+      <div class="field"><label data-i18n="despesa.proxima_parcela" class="lbl" for="ePStart">Próxima parcela</label><input id="ePStart" type="month"></div>
+      <div class="field"><label data-i18n="despesa.parcelas_restantes" class="lbl" for="eCount">Parcelas restantes</label><input id="eCount" type="number" min="1" max="420" step="1" inputmode="numeric"></div>
     </div>
     <div class="field" data-shape="dia">
-      <label class="lbl" for="eDate">Data</label>
+      <label data-i18n="despesa.data" class="lbl" for="eDate">Data</label>
       <input id="eDate" type="date">
     </div>
     <div class="field">
-      <label class="lbl" for="eCat">Categoria</label>
+      <label data-i18n="despesa.categoria" class="lbl" for="eCat">Categoria</label>
       <div class="select"><select id="eCat"></select></div>
-      <input id="eNewCat" class="mt" autocomplete="off" placeholder="Nome da nova categoria" hidden>
+      <input data-i18n-placeholder="despesa.nome_nova_categoria" id="eNewCat" class="mt" autocomplete="off" placeholder="Nome da nova categoria" hidden>
     </div>
     <div class="field" data-shape="mes">
-      <label class="lbl" for="eMonth" id="eMonthLbl">Mês</label>
+      <label data-i18n="despesa.mes" class="lbl" for="eMonth" id="eMonthLbl">Mês</label>
       <input id="eMonth" type="month">
     </div>
     <div class="pair" id="eSplitBox" hidden>
       <div class="field">
-        <label class="lbl" for="eN">Parcelas</label>
-        <input id="eN" type="number" min="1" max="60" step="1" inputmode="numeric" placeholder="1 = à vista">
+        <label data-i18n="despesa.parcelas" class="lbl" for="eN">Parcelas</label>
+        <input data-i18n-placeholder="despesa.1_vista" id="eN" type="number" min="1" max="60" step="1" inputmode="numeric" placeholder="1 = à vista">
       </div>
       <div class="field">
-        <label class="lbl" for="eRate">Juros ao mês</label>
+        <label data-i18n="despesa.juros_ao_mes" class="lbl" for="eRate">Juros ao mês</label>
         <div class="pct"><input id="eRate" inputmode="decimal" autocomplete="off" placeholder="0"><span>%</span></div>
       </div>
     </div>
     <div class="pair">
       <div class="field">
-        <label class="lbl" for="eCard">Pago com</label>
+        <label data-i18n="despesa.pago" class="lbl" for="eCard">Pago com</label>
         <div class="select"><select id="eCard"></select></div>
       </div>
       <div class="field" id="eHalfBox">
-        <label class="lbl" for="eHalf">Vence na</label>
+        <label data-i18n="despesa.vence" class="lbl" for="eHalf">Vence na</label>
         <div class="select"><select id="eHalf">
-          <option value="">Quinzena: sem definir</option>
-          <option value="1">1ª quinzena</option>
-          <option value="2">2ª quinzena</option>
+          <option data-i18n="despesa.quinzena_sem_definir" value="">Quinzena: sem definir</option>
+          <option data-i18n="despesa.1_quinzena" value="1">1ª quinzena</option>
+          <option data-i18n="despesa.2_quinzena" value="2">2ª quinzena</option>
         </select></div>
       </div>
     </div>
     <p class="hint" id="eHint"></p>
     <p class="err" id="finErr" role="alert"></p>
     <div class="actions">
-      <button type="button" class="btn danger" id="finDel">Excluir</button>
-      <button type="submit" class="btn primary" id="finSave">Salvar</button>
+      <button data-i18n="despesa.excluir" type="button" class="btn danger" id="finDel">Excluir</button>
+      <button data-i18n="conta.salvar" type="submit" class="btn primary" id="finSave">Salvar</button>
     </div>
   </form>
 </section>
 
 <section class="sheet" id="acctSheet" role="dialog" aria-modal="true" aria-labelledby="acctTitle" tabindex="-1">
   <div class="grab"></div>
-  <h2 id="acctTitle">Novo banco</h2>
+  <h2 data-i18n="conta.novo_banco" id="acctTitle">Novo banco</h2>
   <form id="acctForm" novalidate>
     <div class="field">
-      <label class="lbl" for="aName" id="aNameLbl">Nome</label>
-      <input id="aName" autocomplete="off" placeholder="Ex.: Nubank">
+      <label data-i18n="conta.nome" class="lbl" for="aName" id="aNameLbl">Nome</label>
+      <input data-i18n-placeholder="conta.ex_nubank" id="aName" autocomplete="off" placeholder="Ex.: Nubank">
     </div>
     <div data-acct="card">
       <div class="field">
-        <label class="lbl" for="aBank">Banco</label>
+        <label data-i18n="conta.banco" class="lbl" for="aBank">Banco</label>
         <div class="select"><select id="aBank"></select></div>
       </div>
       <div class="pair">
         <div class="field">
-          <label class="lbl" for="aDue">Dia do vencimento</label>
+          <label data-i18n="conta.dia_vencimento" class="lbl" for="aDue">Dia do vencimento</label>
           <input id="aDue" type="number" min="1" max="31" step="1" inputmode="numeric" placeholder="10">
         </div>
         <div class="field">
-          <label class="lbl" for="aLimit">Limite</label>
-          <div class="money"><span>R$</span><input id="aLimit" inputmode="numeric" autocomplete="off" placeholder="opcional"></div>
+          <label data-i18n="conta.fecha_quantos_dias_antes" class="lbl" for="aClose">Fecha quantos dias antes</label>
+          <input data-i18n-placeholder="conta.padrao_7" id="aClose" type="number" min="0" max="20" step="1" inputmode="numeric" placeholder="padrão: 7">
+        </div>
+        <div class="field">
+          <label data-i18n="conta.limite" class="lbl" for="aLimit">Limite</label>
+          <div class="money"><span>R$</span><input data-i18n-placeholder="conta.opcional" id="aLimit" inputmode="numeric" autocomplete="off" placeholder="opcional"></div>
         </div>
       </div>
       <p class="hint" id="aHint"></p>
     </div>
     <p class="err" id="acctErr" role="alert"></p>
     <div class="actions">
-      <button type="button" class="btn danger" id="acctDel">Excluir</button>
-      <button type="submit" class="btn primary" id="acctSave">Salvar</button>
+      <button data-i18n="conta.excluir" type="button" class="btn danger" id="acctDel">Excluir</button>
+      <button data-i18n="limpeza.salvar" type="submit" class="btn primary" id="acctSave">Salvar</button>
     </div>
   </form>
 </section>
 
 <section class="sheet" id="cleanSheet" role="dialog" aria-modal="true" aria-labelledby="cleanTitle" tabindex="-1">
   <div class="grab"></div>
-  <h2 id="cleanTitle">Contas arquivadas</h2>
+  <h2 data-i18n="limpeza.contas_arquivadas" id="cleanTitle">Contas arquivadas</h2>
   <p class="note" id="cleanText"></p>
-  <button class="row-btn" type="button" id="cleanNow"><b>Excluir as arquivadas há mais de um mês</b><small>Apaga o registro dessas contas pagas. Parcelamentos e dívidas que já terminaram saem da lista.</small></button>
-  <button class="row-btn" type="button" id="cleanLater"><b>Adiar por 15 dias</b><small id="cleanLaterNote">Pergunto de novo daqui a 15 dias.</small></button>
-  <button class="row-btn quiet" type="button" id="cleanNever"><b>Não mostrar mais este aviso</b><small>As contas arquivadas continuam guardadas. Com o tempo, o app pode ficar mais lento e o arquivo JSON mais pesado. Dá para voltar atrás em Ajustes.</small></button>
+  <button class="row-btn" type="button" id="cleanNow"><b data-i18n="limpeza.excluir_arquivadas_ha_mais_mes">Excluir as arquivadas há mais de um mês</b><small data-i18n="limpeza.apaga_registro_dessas_contas_pagas">Apaga o registro dessas contas pagas. Parcelamentos e dívidas que já terminaram saem da lista.</small></button>
+  <button class="row-btn" type="button" id="cleanLater"><b data-i18n="limpeza.adiar_15_dias">Adiar por 15 dias</b><small data-i18n="limpeza.pergunto_novo_daqui_15_dias" id="cleanLaterNote">Pergunto de novo daqui a 15 dias.</small></button>
+  <button class="row-btn quiet" type="button" id="cleanNever"><b data-i18n="limpeza.nao_mostrar_mais_este_aviso">Não mostrar mais este aviso</b><small data-i18n="limpeza.contas_arquivadas_continuam_guardadas_te">As contas arquivadas continuam guardadas. Com o tempo, o app pode ficar mais lento e o arquivo JSON mais pesado. Dá para voltar atrás em Ajustes.</small></button>
 </section>
 
 <section class="sheet wide-sheet" id="planSheet" role="dialog" aria-modal="true" aria-labelledby="planTitle" tabindex="-1">
   <div class="grab"></div>
-  <h2 id="planTitle">Planejar o mês</h2>
-  <p class="note">Mudanças aqui valem só para este mês. Os outros meses continuam com os valores normais.</p>
+  <h2 data-i18n="planejar.planejar_mes" id="planTitle">Planejar o mês</h2>
+  <p data-i18n="planejar.mudancas_aqui_valem_so_este" class="note">Mudanças aqui valem só para este mês. Os outros meses continuam com os valores normais.</p>
   <div id="planSum"></div>
   <div id="planBody"></div>
   <div class="actions">
-    <button type="button" class="btn danger" id="planReset">Desfazer ajustes</button>
-    <button type="button" class="btn primary" id="planSave">Salvar</button>
+    <button data-i18n="planejar.desfazer_ajustes" type="button" class="btn danger" id="planReset">Desfazer ajustes</button>
+    <button data-i18n="menu.salvar" type="button" class="btn primary" id="planSave">Salvar</button>
   </div>
 </section>
 
 <section class="sheet" id="dataSheet" role="dialog" aria-modal="true" aria-labelledby="dataTitle" tabindex="-1">
   <div class="grab"></div>
-  <h2 id="dataTitle">Menu</h2>
+  <h2 data-i18n="menu.menu" id="dataTitle">Menu</h2>
   <p class="note" id="dataNote"></p>
-  <button class="row-btn" type="button" id="installBtn" hidden><b>Instalar o app</b><small>Abre direto da tela inicial e funciona sem internet.</small></button>
-  <p class="note ios-tip" id="iosTip" hidden>No iPhone: toque em Compartilhar e depois em <b>Adicionar à Tela de Início</b> para usar como app, inclusive sem internet.</p>
-  <button class="row-btn" type="button" id="exportBtn"><b>Exportar arquivo JSON</b><small>Baixa um .json com os itens e os seus ajustes. É o seu backup.</small></button>
-  <button class="row-btn" type="button" id="copyBtn"><b>Copiar JSON</b><small>Copia o mesmo conteúdo para colar onde quiser.</small></button>
-  <button class="row-btn" type="button" id="importBtn"><b>Importar JSON</b><small>Substitui a lista atual pelos itens do arquivo. Aceita também os arquivos da versão anterior.</small></button>
+  <button class="row-btn" type="button" id="installBtn" hidden><b data-i18n="menu.instalar_app">Instalar o app</b><small data-i18n="menu.abre_direto_tela_inicial_funciona">Abre direto da tela inicial e funciona sem internet.</small></button>
+  <p data-i18n-html="menu.iphone_toque_compartilhar_depois_adicion" class="note ios-tip" id="iosTip" hidden>No iPhone: toque em Compartilhar e depois em <b data-i18n="menu.adicionar_tela_inicio">Adicionar à Tela de Início</b> para usar como app, inclusive sem internet.</p>
+  <div class="menu-prefs" id="menuPrefs"></div>
+  <p data-i18n="menu.dados" class="lbl menu-lbl">Dados</p>
+  <button class="row-btn" type="button" id="exportBtn"><b data-i18n="menu.exportar_arquivo_json">Exportar arquivo JSON</b><small data-i18n="menu.baixa_json_itens_seus_ajustes">Baixa um .json com os itens e os seus ajustes. É o seu backup.</small></button>
+  <button class="row-btn" type="button" id="copyBtn"><b data-i18n="menu.copiar_json">Copiar JSON</b><small data-i18n="menu.copia_mesmo_conteudo_colar_onde">Copia o mesmo conteúdo para colar onde quiser.</small></button>
+  <button class="row-btn" type="button" id="importBtn"><b data-i18n="menu.importar_json">Importar JSON</b><small data-i18n="menu.substitui_lista_atual_pelos_itens">Substitui a lista atual pelos itens do arquivo. Aceita também os arquivos da versão anterior.</small></button>
   <input type="file" id="fileInput" accept=".json,application/json" hidden>
 </section>
 
 <div class="toast" id="toast" role="status"></div>
 
 <!-- data.js vem antes porque o app.js usa os valores padrão definidos lá -->
+<script src="js/i18n.js"></script>
 <script src="js/data.js"></script>
 <script src="js/app.js"></script>
 </body>

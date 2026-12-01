@@ -1,10 +1,11 @@
 // Service worker: guarda os arquivos da página para ela abrir sem internet.
 // Ao publicar uma versão nova, mude VERSION para os aparelhos baixarem os arquivos novos.
-const VERSION = 'pa-v4.6.4';
+const VERSION = 'pa-v4.8.0';
 const SHELL = [
   './',
   'index.html',
   'css/styles.css',
+  'js/i18n.js',
   'js/data.js',
   'js/app.js',
   'manifest.webmanifest',

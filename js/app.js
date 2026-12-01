@@ -2,11 +2,48 @@
 // Tudo roda dentro desta função para nada vazar para o escopo global.
 (() => {
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  // Todo valor em reais sai com duas casas: R$ 6.000,00.
-  const fmt2 = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const num2 = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const money = v => fmt2.format(v);
-  const pctFmt = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
+  // Moeda e formato dos números vêm dos ajustes (menu ☰). Os formatadores são refeitos
+  // em applyLocale() quando a pessoa troca; até lá, real no formato brasileiro.
+  let LOC = { locale: 'pt-BR', currency: 'BRL', digits: 2, dec: ',', group: '.', sym: 'R$' };
+  let fmtMoney, fmtNum, fmtCompact, pctFmt;
+  function buildFormats() {
+    const { locale, currency } = LOC;
+    fmtMoney = new Intl.NumberFormat(locale, { style: 'currency', currency });
+    LOC.digits = fmtMoney.resolvedOptions().maximumFractionDigits;
+    fmtNum = new Intl.NumberFormat(locale, { minimumFractionDigits: LOC.digits, maximumFractionDigits: LOC.digits });
+    fmtCompact = new Intl.NumberFormat(locale, { style: 'currency', currency, notation: 'compact', maximumFractionDigits: 1 });
+    pctFmt = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+    const parts = new Intl.NumberFormat(locale).formatToParts(12345.6);
+    LOC.dec = (parts.find(p => p.type === 'decimal') || { value: ',' }).value;
+    LOC.group = (parts.find(p => p.type === 'group') || { value: '' }).value;
+    LOC.sym = (fmtMoney.formatToParts(0).find(p => p.type === 'currency') || { value: currency }).value;
+  }
+  buildFormats();
+  // Com "ocultar valores" ligado, todo valor vira bolinhas; o símbolo continua para dar contexto.
+  let hidden = false;
+  const HIDDEN = '•••••';
+  const money = v => hidden ? `${LOC.sym} ${HIDDEN}` : fmtMoney.format(v);
+  const ex = v => fmtNum.format(v); // exemplo de valor nas mensagens, no formato escolhido
+
+  // ── Idioma ──
+  // t('chave', { nome: 'x' }) devolve o texto do idioma atual, trocando {nome} pelos valores.
+  // Por enquanto só existe português; o seletor de idioma chega com a tradução (etapa 2).
+  let LANG = 'pt';
+  function t(key, vars) {
+    const dict = (typeof I18N !== 'undefined' && (I18N[LANG] || I18N.pt)) || {};
+    let s = dict[key] ?? (I18N.pt && I18N.pt[key]) ?? key;
+    if (vars) s = s.replace(/\{(\w+)\}/g, (_, k) => (vars[k] ?? `{${k}}`));
+    return s;
+  }
+  // Aplica as traduções nos textos fixos do index.html.
+  function applyStaticText() {
+    document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+    document.querySelectorAll('[data-i18n-html]').forEach(el => { el.innerHTML = t(el.dataset.i18nHtml); });
+    ['placeholder', 'aria-label', 'title'].forEach(at => {
+      const ds = 'i18n' + at.split('-').map(w => w[0].toUpperCase() + w.slice(1)).join('');
+      document.querySelectorAll(`[data-i18n-${at}]`).forEach(el => el.setAttribute(at, t(el.dataset[ds])));
+    });
+  }
   const uid = () => Math.random().toString(36).slice(2, 10);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clone = o => JSON.parse(JSON.stringify(o));
@@ -37,6 +74,18 @@
   const DEFAULT_STATUS_FILTER = ['planejado', 'aprovado', 'adiado', 'comprado'];
   // Filtro das visões (agenda, painel, finanças, despesas): quais pendentes contam.
   const PLAN_VIEW = ['aprovado', 'planejado', 'adiado'];
+  const TABS_ALL = ['itens', 'agenda', 'painel', 'financas', 'despesas', 'ajustes'];
+  // Moedas e formatos de número do menu. O símbolo e a posição dele saem do Intl:
+  // dólar no formato brasileiro vira "US$ 1.234,56"; no americano, "$1,234.56".
+  const CURRENCIES = [
+    ['BRL', 'Real'], ['USD', 'Dólar americano'], ['EUR', 'Euro'], ['GBP', 'Libra esterlina'],
+    ['CAD', 'Dólar canadense'], ['AUD', 'Dólar australiano'], ['MXN', 'Peso mexicano'], ['ARS', 'Peso argentino'],
+    ['CLP', 'Peso chileno'], ['COP', 'Peso colombiano'], ['CNY', 'Yuan chinês'], ['JPY', 'Iene']
+  ];
+  const NUMBER_FORMATS = [
+    ['pt-BR', 'Brasil'], ['pt-PT', 'Portugal'], ['en-US', 'Estados Unidos'], ['en-GB', 'Reino Unido'],
+    ['es-ES', 'Espanha'], ['es-MX', 'México'], ['de-DE', 'Alemanha'], ['fr-FR', 'França'], ['zh-CN', 'China'], ['ja-JP', 'Japão']
+  ];
 
   const MONTHS = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
   const MONTHS_SHORT = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
@@ -105,16 +154,21 @@
 
   // Aceita 1500, 1.500, 1500,50 e 1.500,50. Com ponto e sem vírgula, só trata como
   // milhar se o formato for de milhar mesmo (1.500); senão é decimal (1500.5).
+  // Lê um valor digitado ou colado no formato escolhido (1.234,56 ou 1,234.56 ou 1 234,56).
+  // Se só aparecer o outro separador, tenta entender: "1,99" vira 1,99 mesmo no formato
+  // americano, a não ser que pareça milhar ("1,500").
   function parsePrice(s) {
-    s = String(s ?? '').replace(/R\$|\s/g, '');
+    s = String(s ?? '').replace(/[^\d.,-]/g, '');
     if (!s) return NaN;
-    if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
-    else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+    const dec = LOC.dec, other = dec === ',' ? '.' : ',';
+    if (s.includes(dec)) s = s.split(other).join('').replace(dec, '.');
+    else if (new RegExp(`^-?\\d{1,3}(\\${other}\\d{3})+$`).test(s)) s = s.split(other).join('');
+    else if (other === ',') s = s.replace(',', '.');
     return Number(s);
   }
   // Campo de dinheiro: "6.000,00". Campo de porcentagem: "1,99".
-  const priceToInput = v => (v === null || v === undefined || v === '') ? '' : num2.format(v);
-  const pctToInput = v => (v === null || v === undefined || v === '') ? '' : String(v).replace('.', ',');
+  const priceToInput = v => (v === null || v === undefined || v === '') ? '' : fmtNum.format(v);
+  const pctToInput = v => (v === null || v === undefined || v === '') ? '' : String(v).replace('.', LOC.dec);
 
   // Máscara dos campos de dinheiro: os dígitos entram pela direita, como numa
   // maquininha. Digitar 1, 5, 0, 0 dá 0,01 → 0,15 → 1,50 → 15,00. Aplicar a máscara
@@ -123,8 +177,10 @@
     const neg = el.value.includes('-'); // só o saldo aceita negativo; os outros campos recusam na validação
     const digits = el.value.replace(/\D/g, '').replace(/^0+/, '');
     if (!digits) { el.value = neg ? '-' : ''; return; }
-    const d = digits.padStart(3, '0');
-    el.value = (neg ? '-' : '') + Number(d.slice(0, -2)).toLocaleString('pt-BR') + ',' + d.slice(-2);
+    const k = LOC.digits; // casas decimais da moeda (iene e peso chileno não têm)
+    const d = digits.padStart(k + 1, '0');
+    const int = Number(d.slice(0, d.length - k)).toLocaleString(LOC.locale);
+    el.value = (neg ? '-' : '') + (k ? `${int}${LOC.dec}${d.slice(-k)}` : int);
   }
   // Na fase de captura, para a máscara rodar antes de qualquer outro tratamento do campo.
   document.addEventListener('input', e => { if (e.target.matches && e.target.matches('.money input')) maskMoney(e.target); }, true);
@@ -176,6 +232,20 @@
     const out = clone(d);
 
     if (Array.isArray(raw.viewPending)) out.viewPending = PLAN_VIEW.filter(k => raw.viewPending.includes(k));
+    if (['auto', 'light', 'dark'].includes(raw.theme)) out.theme = raw.theme;
+    if (CURRENCIES.some(c => c[0] === raw.currency)) out.currency = raw.currency;
+    if (NUMBER_FORMATS.some(f => f[0] === raw.numberFormat)) out.numberFormat = raw.numberFormat;
+    if (['normal', 'grande', 'maior'].includes(raw.textSize)) out.textSize = raw.textSize;
+    if (['confortavel', 'compacta'].includes(raw.density)) out.density = raw.density;
+    if (raw.hideValues !== undefined) out.hideValues = !!raw.hideValues;
+    const msd = Number(raw.monthStartDay);
+    if (Number.isInteger(msd) && msd >= 1 && msd <= 28) out.monthStartDay = msd;
+    if ([6, 12, 24].includes(Number(raw.agendaMonths))) out.agendaMonths = Number(raw.agendaMonths);
+    const cd = Number(raw.closeDays);
+    if (Number.isInteger(cd) && cd >= 0 && cd <= 20) out.closeDays = cd;
+    if (TABS_ALL.includes(raw.startTab)) out.startTab = raw.startTab;
+    if ([0, 7, 15, 30].includes(Number(raw.backupReminderDays))) out.backupReminderDays = Number(raw.backupReminderDays);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(raw.lastBackupAt || ''))) out.lastBackupAt = raw.lastBackupAt;
     const y = Number(raw.baseYear);
     if (raw.baseYear !== undefined) {
       if (Number.isInteger(y) && y >= 2000 && y <= 2100) out.baseYear = y; else errors.push('ano base');
@@ -366,13 +436,73 @@
 
   // Quanto uma despesa tira do bolso num mês. Um ajuste daquele mês (overrides) vale só
   // para ele: os outros meses continuam com o valor normal da despesa.
+  //
+  // Mês financeiro: com o início no dia S (ajuste do menu), o "mês" K vai do dia S de K até
+  // a véspera do dia S de K+1. Uma conta que vence antes do dia S pertence ao mês anterior.
+  // Com S = 1, mês financeiro e mês do calendário são a mesma coisa.
   function entryAmountIn(e, key) {
-    const base = baseAmountIn(e, key);
+    const base = cycleBase(e, key);
     if (!base) return 0;
     const o = state.finance.overrides[key];
     return o && o[e.id] !== undefined ? o[e.id] : base;
   }
-  const isAdjusted = (e, key) => { const o = state.finance.overrides[key]; return !!(o && o[e.id] !== undefined && baseAmountIn(e, key)); };
+  const isAdjusted = (e, key) => { const o = state.finance.overrides[key]; return !!(o && o[e.id] !== undefined && cycleBase(e, key)); };
+  const startDay = () => ST().monthStartDay || 1;
+  // Dia do mês em que a conta vence: o do cartão, o da compra, o da quinzena ou, sem
+  // quinzena, o próprio início do mês financeiro (assim ela fica no mês em que foi lançada).
+  function entryDay(e, calKey) {
+    const { y, m } = splitKey(calKey);
+    const c = cardById(e.cardId);
+    if (c) return Math.min(c.dueDay, lastDay(y, m));
+    if (FIN_MAP[e.kind].shape === 'dia') return Number(e.date.slice(8, 10));
+    if (e.half === 1) return 15;
+    if (e.half === 2) return lastDay(y, m);
+    return startDay();
+  }
+  function cycleBase(e, key) {
+    const S = startDay();
+    if (S === 1) return baseAmountIn(e, key);
+    const next = keyPlus(key, 1);
+    return round2((entryDay(e, key) >= S ? baseAmountIn(e, key) : 0) + (entryDay(e, next) < S ? baseAmountIn(e, next) : 0));
+  }
+  // Valor de um mês do calendário (contas a pagar, faturas e projeção do saldo trabalham com
+  // datas reais). O ajuste do mês financeiro em que a conta cai continua valendo.
+  function calAmountIn(e, calKey) {
+    const base = baseAmountIn(e, calKey);
+    if (!base) return 0;
+    const cyc = entryDay(e, calKey) >= startDay() ? calKey : keyPlus(calKey, -1);
+    const o = state.finance.overrides[cyc];
+    return o && o[e.id] !== undefined ? o[e.id] : base;
+  }
+  const cycleOfDate = iso => (Number(iso.slice(8, 10)) >= startDay() ? iso.slice(0, 7) : keyPlus(iso.slice(0, 7), -1));
+  const cycleStartISO = key => { const { y, m } = splitKey(key); return `${key}-${String(Math.min(startDay(), lastDay(y, m))).padStart(2, '0')}`; };
+  // "5/mar a 4/abr", para mostrar ao lado do nome do mês quando o início não é o dia 1.
+  function cycleRange(key) {
+    if (startDay() === 1) return '';
+    const a = cycleStartISO(key), z = addDaysISO(cycleStartISO(keyPlus(key, 1)), -1);
+    const lab = iso => `${Number(iso.slice(8, 10))}/${MONTHS_SHORT[Number(iso.slice(5, 7)) - 1]}`;
+    return `${lab(a)} a ${lab(z)}`;
+  }
+  // Mês financeiro em que um pagamento de compra do plano cai.
+  function flowCycle(fl) {
+    if (!fl.key || startDay() === 1) return fl.key;
+    const i = fl.item;
+    const { y, m } = splitKey(fl.key);
+    const c = i.payment && cardById(i.payment.cardId);
+    let d;
+    if (fl.parcel && c) d = Math.min(c.dueDay, lastDay(y, m));
+    else if (fl.first && fl.bought && i.paidAt) d = Number(i.paidAt.slice(8, 10));
+    else d = i.half === 1 ? 15 : i.half === 2 ? lastDay(y, m) : startDay();
+    return d >= startDay() ? fl.key : keyPlus(fl.key, -1);
+  }
+  // Mês financeiro do prazo de um item pendente (para agrupar na agenda).
+  function itemCycle(i) {
+    const k = monthKey(i.year, i.month);
+    if (startDay() === 1) return k;
+    const { y, m } = splitKey(k);
+    const d = i.half === 1 ? 15 : i.half === 2 ? lastDay(y, m) : startDay();
+    return d >= startDay() ? k : keyPlus(k, -1);
+  }
   function baseAmountIn(e, key) {
     const shape = FIN_MAP[e.kind].shape;
     if (shape === 'dia') return chargeKey(e) === key ? e.amount : 0;
@@ -424,10 +554,11 @@
   };
   // A fatura fecha 7 dias antes do vencimento: o que foi comprado até o fechamento entra
   // na fatura do mês; depois disso, na do mês seguinte.
-  const CLOSE_DAYS = 7;
+  // Dias entre o fechamento e o vencimento: o do cartão, se definido; senão, o padrão do menu.
+  const closeDaysOf = c => (c && c.closeDays !== null && c.closeDays !== undefined ? c.closeDays : ST().closeDays);
   function cardChargeKey(c, dateISO) {
     const k = dateISO.slice(0, 7);
-    const closing = addDaysISO(dueISO(k, { day: c.dueDay }), -CLOSE_DAYS);
+    const closing = addDaysISO(dueISO(k, { day: c.dueDay }), -closeDaysOf(c));
     return dateISO <= closing ? k : keyPlus(k, 1);
   }
   // Mês em que um gasto do dia a dia pesa: o da fatura, no cartão; senão, o da data.
@@ -471,7 +602,7 @@
     const lines = [];
     const due = dueISO(key, { day: c.dueDay });
     state.finance.entries.filter(e => e.cardId === c.id && billable(e, due)).forEach(e => {
-      const v = entryAmountIn(e, key);
+      const v = calAmountIn(e, key);
       if (v) lines.push({ name: e.name, amount: v, note: parcelNote(e, key) });
     });
     // Fatura é conta de verdade: só entra o que já foi comprado.
@@ -495,7 +626,7 @@
       }));
     });
     f.entries.filter(e => tracked(e) && billable(e, dueISO(key, { half: e.half }))).forEach(e => {
-      const v = entryAmountIn(e, key);
+      const v = calAmountIn(e, key);
       if (v) out.push({ id: `${e.id}:${key}`, src: e.id, key, kind: e.kind, title: e.name, due: dueISO(key, { half: e.half }), amount: round2(v), lines: [], note: parcelNote(e, key) });
     });
     return out;
@@ -571,7 +702,7 @@
     const out = { 1: 0, 2: 0, 0: 0 };
     f.entries.forEach(e => { const v = entryAmountIn(e, key); if (v) out[entryHalf(e) || 0] += v; });
     const plan = { 1: 0, 2: 0, 0: 0 };
-    state.items.filter(i => !isSecondary(i) && considered(i)).forEach(i => itemFlows(i).filter(fl => fl.key === key).forEach(fl => {
+    state.items.filter(i => !isSecondary(i) && considered(i)).forEach(i => itemFlows(i).filter(fl => fl.cycle === key).forEach(fl => {
       let h = 0;
       const c = i.payment && cardById(i.payment.cardId);
       if (fl.parcel && c) h = halfOfDay(c.dueDay);
@@ -624,9 +755,9 @@
     let key;
     if (bought) key = i.paidAt ? i.paidAt.slice(0, 7) : null;
     else key = i.month ? monthKey(i.year, i.month) : null;
-    if (!key || !principal) return key ? [] : [{ key: null, amount: principal, first: true, bought, item: i }];
+    if (!key || !principal) return key ? [] : [{ key: null, cycle: null, amount: principal, first: true, bought, item: i }];
     const p = i.payment;
-    if (!p) return [{ key, amount: principal, first: true, bought, item: i }];
+    if (!p) { const fl = { key, amount: principal, first: true, bought, item: i }; fl.cycle = flowCycle(fl); return [fl]; }
     const down = Math.min(p.down || 0, principal);
     const pmt = installment(principal - down, p.n, monthlyRate(p));
     const out = [];
@@ -635,6 +766,7 @@
       const at = p.firstOffset + k;
       out.push({ key: keyPlus(key, at), amount: pmt, first: at === 0, bought, item: i, parcel: k + 1 });
     }
+    out.forEach(fl => { fl.cycle = flowCycle(fl); });
     return out;
   }
   function payInfo(i, principal = i.status === 'comprado' ? i.paid : i.price) {
@@ -819,9 +951,25 @@
     requestAnimationFrame(step);
   }
 
+  // Quantos dias desde o último backup, ou null se nunca houve.
+  const backupAge = () => (ST().lastBackupAt ? daysBetween(ST().lastBackupAt, todayISO()) : null);
+  function backupDue() {
+    const lim = ST().backupReminderDays;
+    const hasData = state.items.length || state.finance.entries.length || netMonthly() !== null;
+    if (!lim || !hasData) return false;
+    const age = backupAge();
+    return age === null || age >= lim;
+  }
+
   function renderBackup() {
     const el = $('dirty');
     const n = state.items.length;
+    if (backupDue()) {
+      const age = backupAge();
+      el.className = 'backup show remind';
+      el.innerHTML = `${age === null ? 'Você ainda não fez nenhum backup.' : `O último backup foi há ${age} dias.`} <button type="button" class="link inline" data-backup-now>Exportar agora</button>`;
+      return;
+    }
     if (!dirty || !n) { el.className = 'backup'; el.textContent = ''; return; }
     el.className = 'backup show';
     el.textContent = ST().storeLocally && canStore
@@ -900,8 +1048,8 @@
           <div class="search">${searchIcon}<input type="search" data-b="q" value="${esc(o.q)}" placeholder="Buscar neste bloco" aria-label="Buscar em ${esc(g.title)}" autocomplete="off"></div>
           <div class="select"><select data-b="sort" aria-label="Ordenar ${esc(g.title)}">${sortOpts}</select></div>
           <div class="range">
-            <div class="money"><span>R$</span><input data-b="min" value="${esc(o.min)}" inputmode="numeric" placeholder="mínimo" aria-label="Valor mínimo em ${esc(g.title)}" autocomplete="off"></div>
-            <div class="money"><span>R$</span><input data-b="max" value="${esc(o.max)}" inputmode="numeric" placeholder="máximo" aria-label="Valor máximo em ${esc(g.title)}" autocomplete="off"></div>
+            <div class="money"><span>${LOC.sym}</span><input data-b="min" value="${esc(o.min)}" inputmode="numeric" placeholder="mínimo" aria-label="Valor mínimo em ${esc(g.title)}" autocomplete="off"></div>
+            <div class="money"><span>${LOC.sym}</span><input data-b="max" value="${esc(o.max)}" inputmode="numeric" placeholder="máximo" aria-label="Valor máximo em ${esc(g.title)}" autocomplete="off"></div>
           </div>
           <button type="button" class="link" data-bclear${blockCustom(o) ? '' : ' hidden'}>Limpar filtros do bloco</button>
         </div></div></div>
@@ -1001,7 +1149,7 @@
   function planParcelsIn(key) {
     const out = [];
     state.items.filter(i => !isSecondary(i) && considered(i) && i.payment).forEach(i => {
-      itemFlows(i).filter(fl => fl.key === key && !fl.first).forEach(fl => {
+      itemFlows(i).filter(fl => fl.cycle === key && !fl.first).forEach(fl => {
         out.push({ item: i, v: fl.amount, parcel: fl.parcel, n: i.payment.n, card: cardById(i.payment.cardId) });
       });
     });
@@ -1068,11 +1216,11 @@
     const hasMoney = netMonthly() !== null || fin.entries.length > 0;
     // Todos os meses, do atual até 12 meses à frente (ou até a última compra com mês, se
     // for depois): assim dá para ver quanto dinheiro sobra mesmo onde não há compra.
-    const now = todayKey();
-    const lastItem = rest.filter(i => i.month).map(i => monthKey(i.year, i.month)).sort().pop();
-    let until = keyPlus(now, 11);
+    const now = cycleOfDate(todayISO()); // mês financeiro de hoje
+    const lastItem = rest.filter(i => i.month).map(itemCycle).sort().pop();
+    let until = keyPlus(now, ST().agendaMonths - 1);
     if (lastItem && lastItem > until) until = lastItem;
-    const firstKey = [now, ...rest.filter(i => i.month).map(i => monthKey(i.year, i.month))].sort()[0];
+    const firstKey = [now, ...rest.filter(i => i.month).map(itemCycle)].sort()[0];
     const proj = projectBalance(until);
     const years = {};
     const yearOf = y => (years[y] = years[y] || computeYear(y, mainItems));
@@ -1087,7 +1235,7 @@
 
     for (let key = firstKey; key <= until; key = keyPlus(key, 1)) {
       const { y, m } = splitKey(key);
-      const its = rest.filter(i => i.year === y && i.month === m).sort(byUrg);
+      const its = rest.filter(i => i.month && itemCycle(i) === key).sort(byUrg);
       if (!its.length && !hasMoney) { if (m === 12) pushYearOnly(y); continue; }
       const mo = yearOf(y).months[m - 1];
       const fm = financeMonth(y, m);
@@ -1128,7 +1276,7 @@
       const low = pj ? (pj.end < 0 || pj.mid < 0) : after !== null ? after < 0 : false;
       const tight = pj && pj.mid < 0 && pj.end >= 0 ? 'aperto na 1ª quinzena' : '';
       const g = {
-        key: `a:${key}`, title: `${MONTHS[m - 1]} de ${y}`, info, color: its.length ? 'var(--accent)' : 'var(--muted)', items: its, low,
+        key: `a:${key}`, title: `${MONTHS[m - 1]} de ${y}`, range: cycleRange(key), info, color: its.length ? 'var(--accent)' : 'var(--muted)', items: its, low,
         bills: monthBills(key),
         parcels: planParcelsIn(key).filter(p => p.item.status !== 'comprado')
       };
@@ -1175,7 +1323,7 @@
         <div class="g-headrow">
           <button type="button" class="g-head" aria-expanded="${!closed}" aria-controls="ab${idx}">
             <span class="dot"></span>
-            <span class="g-title">${esc(g.title)}<small>${esc(g.desc)}${g.warn ? `<span class="warn-tag">${g.warn}</span>` : ''}</small></span>
+            <span class="g-title">${esc(g.title)}<small>${g.range ? `${g.range} · ` : ''}${esc(g.desc)}${g.warn ? `<span class="warn-tag">${g.warn}</span>` : ''}</small></span>
             ${g.metrics ? '' : `<span class="g-sum num"><b class="${g.over ? 'over' : ''}">${money(g.cost !== undefined ? g.cost : sum(g.items))}</b>${parcel ? '<small>no mês</small>' : ''}</span>`}
             ${chevIcon}
           </button>
@@ -1217,7 +1365,7 @@
     const months = [];
     for (let m = 1; m <= 12; m++) {
       const key = monthKey(y, m);
-      const here = flows.filter(f => f.key === key);
+      const here = flows.filter(f => f.cycle === key);
       const pend = round2(here.filter(f => f.first && !f.bought).reduce((a, f) => a + f.amount, 0));
       const spent = round2(here.filter(f => f.first && f.bought).reduce((a, f) => a + f.amount, 0));
       const parcels = round2(here.filter(f => !f.first).reduce((a, f) => a + f.amount, 0));
@@ -1413,13 +1561,21 @@
     const ev = [];
     const [a, b] = netHalves();
     if (netMonthly() !== null) {
-      if (a) ev.push({ date: halfDay(1), v: a, label: 'Salário' });
-      if (b) ev.push({ date: halfDay(2), v: b, label: 'Salário' });
+      if (startDay() > 1) {
+        // Com o mês financeiro começando no dia do salário, o salário entra nesse dia;
+        // a 2ª parte (quinzenal) entra 15 dias depois.
+        const st = cycleStartISO(key);
+        if (a + b && f.payFrequency !== 'quinzenal') ev.push({ date: st, v: a + b, label: 'Salário' });
+        else { if (a) ev.push({ date: st, v: a, label: 'Salário' }); if (b) ev.push({ date: addDaysISO(st, 15), v: b, label: 'Salário' }); }
+      } else {
+        if (a) ev.push({ date: halfDay(1), v: a, label: 'Salário' });
+        if (b) ev.push({ date: halfDay(2), v: b, label: 'Salário' });
+      }
     }
     const fm = financeMonth(y, m);
     if (fm.extras) ev.push({ date: halfDay(f.payFrequency === 'quinzenal' ? 2 : f.payHalf), v: fm.extras, label: 'Extras do mês' });
     f.entries.forEach(e => {
-      const v = entryAmountIn(e, key);
+      const v = calAmountIn(e, key);
       if (!v) return;
       const c = cardById(e.cardId);
       const date = c ? day(c.dueDay) : FIN_MAP[e.kind].shape === 'dia' ? e.date : halfDay(e.half || 2);
@@ -1446,17 +1602,19 @@
     const since = f.balance.updatedAt;
     if (start === null || !since) return null;
     const paidBefore = id => id && f.paid[id] && f.paid[id] <= since;
-    let run = start, low = { v: start, date: since };
+    // Todos os movimentos com data, do mês do saldo até um mês depois do último pedido.
+    const ev = [];
+    for (let k = since.slice(0, 7); k <= keyPlus(untilKey, 1); k = keyPlus(k, 1)) ev.push(...monthEvents(k));
+    const list = ev.filter(e => e.date > since && !paidBefore(e.bill)).sort((x, z) => x.date.localeCompare(z.date));
+    let run = start, low = { v: start, date: since }, p = 0;
     const months = {};
-    for (let k = since.slice(0, 7); k <= untilKey; k = keyPlus(k, 1)) {
-      const ev = monthEvents(k).filter(e => e.date > since && !paidBefore(e.bill)).sort((x, z) => x.date.localeCompare(z.date));
-      let mid = null;
-      ev.forEach(e => {
-        if (mid === null && e.date.slice(8) > '15') mid = round2(run);
-        run += e.v;
-        if (run < low.v) low = { v: round2(run), date: e.date };
-      });
-      months[k] = { mid: mid === null ? round2(run) : mid, end: round2(run), events: ev.length };
+    // Cada mês (financeiro) fecha na véspera do início do seguinte; o "meio" é 15 dias depois do início.
+    const advance = limit => { while (p < list.length && list[p].date < limit) { run += list[p].v; if (run < low.v) low = { v: round2(run), date: list[p].date }; p++; } };
+    for (let k = cycleOfDate(since); k <= untilKey; k = keyPlus(k, 1)) {
+      advance(addDaysISO(cycleStartISO(k), 15));
+      const mid = round2(run);
+      advance(cycleStartISO(keyPlus(k, 1)));
+      months[k] = { mid, end: round2(run) };
     }
     return { start, since, months, low };
   }
@@ -1493,12 +1651,12 @@
       : setRow('Saldo em conta', 'Somando as contas que você usa no dia a dia.', balInput('data-bal-other', f.balance.other));
     let proj = '';
     if (total !== null && since) {
-      const now = todayKey();
+      const now = cycleOfDate(todayISO());
       const until = keyPlus(now, 11);
       const p = projectBalance(until);
       const thisEnd = p.months[now] ? p.months[now].end : total;
       const keys = Object.keys(p.months).filter(k => k >= now).slice(0, 12);
-      const lowMonth = p.low.date.slice(0, 7);
+      const lowMonth = cycleOfDate(p.low.date);
       // Meio e fim de cada mês: só o fim esconderia o aperto de quem paga contas antes do salário.
       const points = keys.flatMap(k => [
         { v: p.months[k].mid, short: '', label: `Dia 15 de ${keyLabel(k)}` },
@@ -1573,7 +1731,7 @@
     const from = keyPlus(todayKey(), 1);
     let t = 0;
     for (let k = from, i = 0; i < 72; i++, k = keyPlus(k, 1)) {
-      state.finance.entries.filter(e => e.cardId === c.id && !(FIN_MAP[e.kind].shape === 'mensal' && e.freq !== 'anual')).forEach(e => { t += entryAmountIn(e, k); });
+      state.finance.entries.filter(e => e.cardId === c.id && !(FIN_MAP[e.kind].shape === 'mensal' && e.freq !== 'anual')).forEach(e => { t += calAmountIn(e, k); });
       state.items.filter(i2 => i2.payment && i2.payment.cardId === c.id && considered(i2)).forEach(i2 => itemFlows(i2).forEach(fl => { if (fl.key === k && fl.parcel) t += fl.amount; }));
     }
     return round2(t);
@@ -1663,7 +1821,11 @@
 
     // Mês a mês, inteiro ou dividido em quinzenas
     const scale = Math.max(1, ...months.map(x => Math.max(x.income || 0, x.out)));
-    const viewSeg = `<div class="mini-seg" role="radiogroup" aria-label="Ver o mês a mês"><button type="button" role="radio" data-fin-view="mes" aria-checked="${finView === 'mes'}">Mês</button><button type="button" role="radio" data-fin-view="quinzena" aria-checked="${finView === 'quinzena'}">Quinzenas</button></div>`;
+    // A divisão em quinzenas parte do dia 1; com outro início de mês, fica só a visão por mês.
+    if (startDay() > 1) finView = 'mes';
+    const viewSeg = startDay() > 1
+      ? `<span class="legend">mês do dia ${startDay()} ao dia ${startDay() - 1}</span>`
+      : `<div class="mini-seg" role="radiogroup" aria-label="Ver o mês a mês"><button type="button" role="radio" data-fin-view="mes" aria-checked="${finView === 'mes'}">Mês</button><button type="button" role="radio" data-fin-view="quinzena" aria-checked="${finView === 'quinzena'}">Quinzenas</button></div>`;
     if (finView === 'quinzena') {
       // A sobra que abre cada mês é o resultado do mês anterior (dezembro do ano anterior, para janeiro).
       let carry = Math.max(quinzenaMonth(finYear - 1, 12).res, 0);
@@ -1774,7 +1936,7 @@
     let t = '';
     if (k.shape === 'dia') {
       const c = cardById($('eCard').value), d = $('eDate').value;
-      if (c && /^\d{4}-\d{2}-\d{2}$/.test(d)) t = `Entra na fatura de ${keyLabel(cardChargeKey(c, d))}, que vence dia ${c.dueDay}. A fatura fecha ${CLOSE_DAYS} dias antes do vencimento.`;
+      if (c && /^\d{4}-\d{2}-\d{2}$/.test(d)) t = `Entra na fatura de ${keyLabel(cardChargeKey(c, d))}, que vence dia ${c.dueDay}. A fatura fecha ${closeDaysOf(c)} dias antes do vencimento.`;
     } else if (k.shape === 'parcelas') {
       const c = Number($('eCount').value), st = $('ePStart').value;
       if (v !== null && Number.isInteger(c) && c >= 1) t = `Ainda faltam ${money(round2(v * c))}`;
@@ -1850,7 +2012,7 @@
     const name = $('eName').value.trim();
     if (!name) return err('Dê um nome à despesa.', $('eName'));
     const amount = toNum($('eAmount').value);
-    if (amount === null || amount <= 0) return err('Informe o valor, como 89,90 ou 1.200.', $('eAmount'));
+    if (amount === null || amount <= 0) return err(`Informe o valor, como ${ex(89.9)} ou ${ex(1200)}.`, $('eAmount'));
     const x = { kind, name, amount, freq: 'mensal', start: null, end: null, month: null, count: null, payMonth: null, n: 1, rate: 0, date: null, catId: null };
     if ($('eCat').value === '__new') {
       const cname = $('eNewCat').value.trim();
@@ -1869,7 +2031,7 @@
       const n = nRaw ? Number(nRaw) : 1;
       if (!Number.isInteger(n) || n < 1 || n > 60) return 'Informe de 1 a 60 parcelas (1 é à vista).';
       const rate = n > 1 && $('eRate').value.trim() ? toNum($('eRate').value) : 0;
-      if (rate === null || rate < 0 || rate > 100) return 'Informe os juros em % ao mês, como 1,5. Sem juros, deixe vazio.';
+      if (rate === null || rate < 0 || rate > 100) return `Informe os juros em % ao mês, como ${pctFmt.format(1.5)}. Sem juros, deixe vazio.`;
       x.n = n; x.rate = n > 1 ? rate : 0;
       return null;
     };
@@ -1955,17 +2117,22 @@
       $('aBank').value = editingAcct ? (editingAcct.bankId || f.banks[0].id) : (bankId || f.banks[0].id);
       $('aDue').value = editingAcct ? editingAcct.dueDay : '';
       $('aLimit').value = editingAcct && editingAcct.limit !== null ? priceToInput(editingAcct.limit) : '';
+      $('aClose').value = editingAcct && editingAcct.closeDays !== null && editingAcct.closeDays !== undefined ? editingAcct.closeDays : '';
+      $('aClose').placeholder = `padrão: ${ST().closeDays}`;
       updateAcctHint();
     }
     openSheet($('acctSheet'), editingAcct ? $('acctSheet') : $('aName'));
   }
   function updateAcctHint() {
     const d = Number($('aDue').value);
+    const cRaw = $('aClose').value.trim();
+    const cd = cRaw === '' ? ST().closeDays : Number(cRaw);
     $('aHint').textContent = Number.isInteger(d) && d >= 1 && d <= 31
-      ? `A fatura vence todo dia ${d}${d > 28 ? ' (ou no último dia, nos meses mais curtos)' : ''}, na ${halfOfDay(d)}ª quinzena.`
+      ? `A fatura vence todo dia ${d}${d > 28 ? ' (ou no último dia, nos meses mais curtos)' : ''}, na ${halfOfDay(d)}ª quinzena, e fecha ${cd} dia${cd === 1 ? '' : 's'} antes${cRaw === '' ? ' (padrão do menu)' : ''}.`
       : 'O dia do vencimento decide em que quinzena a fatura cai.';
   }
   $('aDue').addEventListener('input', updateAcctHint);
+  $('aClose').addEventListener('input', updateAcctHint);
 
   $('acctForm').addEventListener('submit', ev => {
     ev.preventDefault();
@@ -1982,7 +2149,10 @@
       const raw = $('aLimit').value.trim();
       const limit = raw ? toNum(raw) : null;
       if (raw && (limit === null || limit < 0)) return err('Informe o limite ou deixe vazio.', $('aLimit'));
-      const data = { name, bankId: $('aBank').value || null, dueDay: day, limit };
+      const cRaw = $('aClose').value.trim();
+      const closeDays = cRaw === '' ? null : Number(cRaw);
+      if (closeDays !== null && (!Number.isInteger(closeDays) || closeDays < 0 || closeDays > 20)) return err('O fechamento precisa ser de 0 a 20 dias antes do vencimento, ou vazio para usar o padrão.', $('aClose'));
+      const data = { name, bankId: $('aBank').value || null, dueDay: day, limit, closeDays };
       if (editingAcct) Object.assign(editingAcct, data);
       else f.cards.push({ id: uid(), ...data });
     }
@@ -2201,7 +2371,7 @@
     const raw = t.value.trim();
     const v = raw ? toNum(raw) : null;
     const errEl = $('finance').querySelector('[data-fin-err]');
-    if (raw && (v === null || v < 0)) { errEl.textContent = 'Informe um valor, como 5.200 ou 4.380,55, ou deixe vazio.'; return; }
+    if (raw && (v === null || v < 0)) { errEl.textContent = `Informe um valor, como ${ex(5200)} ou ${ex(4380.55)}, ou deixe vazio.`; return; }
     errEl.textContent = '';
     const f = state.finance;
     if (t.dataset.fin) f[t.dataset.fin] = v;
@@ -2217,7 +2387,7 @@
     if (t.dataset.balBank === undefined && t.dataset.balOther === undefined) return;
     const raw = t.value.trim();
     const v = raw ? toNum(raw) : null;
-    if (raw && v === null) { $('finance').querySelector('[data-bal-err]').textContent = 'Informe o saldo, como 3.250,00.'; return; }
+    if (raw && v === null) { $('finance').querySelector('[data-bal-err]').textContent = `Informe o saldo, como ${ex(3250)}.`; return; }
     const b = state.finance.balance;
     if (t.dataset.balBank !== undefined) b.byBank[t.dataset.balBank] = v; else b.other = v;
     b.updatedAt = todayISO();
@@ -2244,7 +2414,7 @@
   function planOut(key) {
     let t = 0;
     state.items.filter(i => !isSecondary(i) && considered(i))
-      .forEach(i => itemFlows(i).forEach(fl => { if (fl.key === key) t += fl.amount; }));
+      .forEach(i => itemFlows(i).forEach(fl => { if (fl.cycle === key) t += fl.amount; }));
     return round2(t);
   }
 
@@ -2257,7 +2427,7 @@
     return [...map.values()].map(x => ({ ...x, v: round2(x.v) })).sort((a, z) => z.v - a.v);
   }
 
-  const compact = v => v >= 1000 ? `R$ ${(v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil` : `R$ ${Math.round(v)}`;
+  const compact = v => hidden ? '•••' : fmtCompact.format(v);
 
   // Linha do tempo: despesas por mês e, se o salário estiver preenchido, o que entra.
   function timelineSVG(outs, ins) {
@@ -2482,7 +2652,8 @@
     const { y, m } = splitKey(key);
     const fm = financeMonth(y, m);
     const mo = computeYear(y, state.items.filter(i => !isSecondary(i))).months[m - 1];
-    const until = keyPlus(todayKey(), 11) > key ? keyPlus(todayKey(), 11) : key;
+    const cur = cycleOfDate(todayISO());
+    const until = keyPlus(cur, 11) > key ? keyPlus(cur, 11) : key;
     const pj = projectBalance(until);
     return {
       contas: round2(fm.out + parcelSplit(key).bought), // igual à agenda: parcela de compra feita é conta
@@ -2521,15 +2692,15 @@
   function renderPlanBody() {
     const key = plan.key;
     const f = state.finance;
-    const rows = f.entries.filter(e => e.kind !== 'gasto' && baseAmountIn(e, key) > 0)
-      .sort((a, z) => baseAmountIn(z, key) - baseAmountIn(a, key));
+    const rows = f.entries.filter(e => e.kind !== 'gasto' && cycleBase(e, key) > 0)
+      .sort((a, z) => cycleBase(z, key) - cycleBase(a, key));
     const daily = round2(f.entries.filter(e => e.kind === 'gasto').reduce((a, e) => a + entryAmountIn(e, key), 0));
     const { y, m } = splitKey(key);
     const its = state.items.filter(i => viewing(i) && !isSecondary(i) && i.year === y && i.month === m);
     const months = [];
     for (let k = todayKey(), n = 0; n < 18; n++, k = keyPlus(k, 1)) months.push(k);
     const entryRow = e => {
-      const base = baseAmountIn(e, key);
+      const base = cycleBase(e, key);
       const v = plan.values[e.id];
       const adj = v !== undefined;
       const card = cardById(e.cardId);
@@ -2537,7 +2708,7 @@
         <div class="pl-main"><span class="pl-name">${esc(e.name)}</span>
           <small>${FIN_MAP[e.kind].one}${card ? ` · ${esc(card.name)}` : ''}<span class="pl-normal"${adj ? '' : ' hidden'}> · normal ${money(base)}</span></small></div>
         <div class="pl-ctrl">
-          <div class="money"><span>R$</span><input inputmode="numeric" autocomplete="off" data-plan-val value="${esc(priceToInput(adj ? v : base))}" aria-label="Valor de ${esc(e.name)} em ${keyLabel(key)}"></div>
+          <div class="money"><span>${LOC.sym}</span><input inputmode="numeric" autocomplete="off" data-plan-val value="${esc(priceToInput(adj ? v : base))}" aria-label="Valor de ${esc(e.name)} em ${keyLabel(key)}"></div>
           <div class="pl-btns">
             <button type="button" class="link small" data-plan-skip>Pular</button>
             <button type="button" class="link small" data-plan-normal${adj ? '' : ' hidden'}>Normal</button>
@@ -2576,7 +2747,7 @@
     if (!row || !e.target.matches('[data-plan-val]')) return;
     const ent = state.finance.entries.find(x => x.id === row.dataset.planEntry);
     const v = toNum(e.target.value);
-    const base = baseAmountIn(ent, plan.key);
+    const base = cycleBase(ent, plan.key);
     if (v === null || Math.abs(v - base) < 0.005) delete plan.values[ent.id]; else plan.values[ent.id] = Math.max(v, 0);
     // Atualiza só a linha: redesenhar a lista aqui engoliria o clique no próximo botão.
     const adj = plan.values[ent.id] !== undefined;
@@ -2598,7 +2769,7 @@
     const input = row.querySelector('[data-plan-val]');
     const ent = state.finance.entries.find(x => x.id === id);
     if (e.target.closest('[data-plan-skip]')) { plan.values[id] = 0; input.value = ''; }
-    else if (e.target.closest('[data-plan-normal]')) { delete plan.values[id]; input.value = priceToInput(baseAmountIn(ent, plan.key)); }
+    else if (e.target.closest('[data-plan-normal]')) { delete plan.values[id]; input.value = priceToInput(cycleBase(ent, plan.key)); }
     else return;
     const adj = plan.values[id] !== undefined;
     if (adj && plan.values[id] === 0) input.value = '0,00';
@@ -2639,7 +2810,7 @@
     </section>`;
   }
   const setRow = (label, hint, control) => `<div class="set-row"><div class="set-l"><span>${label}</span>${hint ? `<small>${hint}</small>` : ''}</div><div class="set-c">${control}</div></div>`;
-  const moneyInput = (attr, val, ph = '') => `<div class="money"><span>R$</span><input ${attr} inputmode="numeric" autocomplete="off" value="${esc(priceToInput(val))}" placeholder="${ph}"></div>`;
+  const moneyInput = (attr, val, ph = '') => `<div class="money"><span>${LOC.sym}</span><input ${attr} inputmode="numeric" autocomplete="off" value="${esc(priceToInput(val))}" placeholder="${ph}"></div>`;
   const toggle = (attr, on, label) => `<label class="switch"><input type="checkbox" ${attr}${on ? ' checked' : ''}><span class="track"><span class="thumb"></span></span><span class="sr">${label}</span></label>`;
 
   function sharePreview() {
@@ -2691,7 +2862,7 @@
         <span class="dot" style="background:${tierColor(idx)}"></span>
         <input data-tier-key value="${esc(t.key)}" aria-label="Nome da faixa ${idx + 1}" maxlength="12">
         ${last ? `<span class="tier-fixed">a partir de ${money(s.secondaryLimit)}<small>o limite dos secundários</small></span>`
-               : `<div class="money"><span>R$</span><input data-tier-min inputmode="numeric" autocomplete="off" value="${esc(priceToInput(t.min))}" aria-label="Valor inicial da faixa ${esc(t.key)}"></div>`}
+               : `<div class="money"><span>${LOC.sym}</span><input data-tier-min inputmode="numeric" autocomplete="off" value="${esc(priceToInput(t.min))}" aria-label="Valor inicial da faixa ${esc(t.key)}"></div>`}
         <span class="tier-count num">${countLabel(count)}</span>
         <button type="button" class="x-btn" data-tier-del aria-label="Remover faixa ${esc(t.key)}"${s.tiers.length <= 2 ? ' disabled' : ''}>×</button>
       </li>`;
@@ -2799,7 +2970,7 @@
         s.baseYear = y; panelYear = null;
       } else if (path === 'secondaryLimit') {
         const v = toNum(t.value);
-        if (v === null || v < 0) { setErr(sec, 'Informe um valor, como 100 ou 150,00.'); return; }
+        if (v === null || v < 0) { setErr(sec, `Informe um valor, como ${ex(100)} ou ${ex(150)}.`); return; }
         const msg = validateTiers(s.tiers, v);
         if (msg) { setErr(sec, `Com esse limite as faixas ficam inválidas: ${msg} Ajuste as faixas antes.`); return; }
         s.secondaryLimit = v;
@@ -2807,7 +2978,7 @@
       } else if (path === 'budget.monthly' || path === 'budget.annual') {
         const raw = t.value.trim();
         const v = raw ? toNum(raw) : null;
-        if (raw && (v === null || v < 0)) { setErr(sec, 'Informe um valor, como 800 ou 1.500,00, ou deixe vazio.'); return; }
+        if (raw && (v === null || v < 0)) { setErr(sec, `Informe um valor, como ${ex(800)} ou ${ex(1500)}, ou deixe vazio.`); return; }
         s.budget[path.split('.')[1]] = v;
       } else if (path === 'budget.share') {
         const v = toNum(t.value);
@@ -2860,7 +3031,7 @@
         ex.month = t.value;
       } else if (t.matches('[data-exc-val]')) {
         const v = toNum(t.value);
-        if (v === null || v < 0) { setErr('orcamento', 'Informe o valor da exceção, como 1.500 ou 2.300,50.'); return; }
+        if (v === null || v < 0) { setErr('orcamento', `Informe o valor da exceção, como ${ex(1500)} ou ${ex(2300.5)}.`); return; }
         const calc = excCalc(ex.type);
         ex.value = v;
         ex.auto = calc !== null && Math.abs(calc - v) < 0.005;
@@ -3134,7 +3305,7 @@
     const n = Number(fPayN.value);
     if (!Number.isInteger(n) || n < 2 || n > 420) return { error: 'Informe o número de parcelas (de 2 a 420).', el: fPayN };
     const rate = fPayRate.value.trim() ? toNum(fPayRate.value) : 0;
-    if (rate === null || rate < 0 || rate > 100) return { error: 'Informe os juros em %, como 1,99. Sem juros, deixe vazio.', el: fPayRate };
+    if (rate === null || rate < 0 || rate > 100) return { error: `Informe os juros em %, como ${pctFmt.format(1.99)}. Sem juros, deixe vazio.`, el: fPayRate };
     const down = fPayDown.value.trim() ? toNum(fPayDown.value) : 0;
     if (down === null || down < 0) return { error: 'Informe a entrada, ou deixe vazio.', el: fPayDown };
     if (isFinite(principal) && down >= principal) return { error: 'A entrada precisa ser menor que o valor da compra.', el: fPayDown };
@@ -3230,7 +3401,7 @@
     const name = fName.value.trim();
     if (!name) return err('Dê um nome ao item.', fName);
     const price = parsePrice(fPrice.value);
-    if (!isFinite(price) || price < 0) return err('Informe um preço, como 450 ou 1.200,50.', fPrice);
+    if (!isFinite(price) || price < 0) return err(`Informe um preço, como ${ex(450)} ou ${ex(1200.5)}.`, fPrice);
     const year = Number(fYear.value);
     if (!Number.isInteger(year)) return err('Escolha o ano do prazo.', fYear);
     const month = fMonth.value ? Number(fMonth.value) : null;
@@ -3365,7 +3536,9 @@
       const name = String(c && c.name || '').trim();
       const day = Number(c && c.dueDay);
       if (!name || !Number.isInteger(day) || day < 1 || day > 31) return;
-      out.cards.push({ id: c.id ? String(c.id) : uid(), name: name.slice(0, 40), bankId: out.banks.some(b => b.id === c.bankId) ? c.bankId : null, dueDay: day, limit: m(c.limit) });
+      const cd = Number(c.closeDays);
+      out.cards.push({ id: c.id ? String(c.id) : uid(), name: name.slice(0, 40), bankId: out.banks.some(b => b.id === c.bankId) ? c.bankId : null, dueDay: day, limit: m(c.limit),
+        closeDays: c.closeDays !== null && c.closeDays !== undefined && Number.isInteger(cd) && cd >= 0 && cd <= 20 ? cd : null });
     });
     const cardIds = new Set(out.cards.map(c => c.id));
     // Arquivos sem categorias ganham as padrão, e as despesas recebem uma sugestão pelo tipo.
@@ -3483,9 +3656,117 @@
       ? (dirty ? 'A lista está guardada neste aparelho, mas há mudanças sem backup. Exporte o JSON.' : 'A lista está guardada neste aparelho. O JSON exportado é o backup.')
       : (dirty ? 'Você tem alterações não exportadas. Sem exportar, elas somem ao fechar a página.' : 'A página não está guardando nada no aparelho: depois de editar, exporte o JSON.');
   }
-  $('menuBtn').addEventListener('click', () => { updateDataNote(); openSheet($('dataSheet')); });
+  // ── Aparência e região ──
+  // Tema: 'auto' tira o atributo e deixa o CSS seguir o sistema; claro e escuro fixam.
+  function applyTheme() {
+    const t = ST().theme;
+    const root = document.documentElement;
+    root.dataset.size = ST().textSize;
+    root.dataset.density = ST().density;
+    hidden = !!ST().hideValues;
+    root.classList.toggle('values-hidden', hidden);
+    $('eyeBtn').setAttribute('aria-pressed', hidden);
+    $('eyeBtn').setAttribute('aria-label', hidden ? 'Mostrar valores' : 'Ocultar valores');
+    $('eyeBtn').title = hidden ? 'Mostrar valores' : 'Ocultar valores';
+    if (t === 'auto') delete root.dataset.theme; else root.dataset.theme = t;
+    const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.querySelectorAll('meta[name="theme-color"]').forEach(m => { m.content = dark ? '#0E131D' : '#F3F5F8'; });
+  }
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+
+  // Moeda e formato: refaz os formatadores e troca o símbolo e o "0,00" dos campos fixos.
+  function applyLocale() {
+    LOC.locale = ST().numberFormat;
+    LOC.currency = ST().currency;
+    buildFormats();
+    document.querySelectorAll('.money > span').forEach(sp => { sp.textContent = LOC.sym; });
+    document.querySelectorAll('.money input').forEach(inp => { if (/^0[.,]?0*$/.test(inp.placeholder)) inp.placeholder = fmtNum.format(0); });
+    document.documentElement.lang = 'pt-BR'; // o idioma do texto continua português
+  }
+
+  function renderMenuPrefs() {
+    const s = ST();
+    const sample = new Intl.NumberFormat(s.numberFormat, { style: 'currency', currency: s.currency }).format(1234.56);
+    $('menuPrefs').innerHTML = `
+      <p class="lbl menu-lbl">Aparência</p>
+      <div class="menu-row"><span>Tema</span>
+        <div class="mini-seg seg-3" role="radiogroup" aria-label="Tema">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([k, l]) => `<button type="button" role="radio" data-pref-theme="${k}" aria-checked="${s.theme === k}">${l}</button>`).join('')}</div>
+      </div>
+      <div class="menu-row"><span>Tamanho do texto</span>
+        <div class="mini-seg seg-3" role="radiogroup" aria-label="Tamanho do texto">${[['normal', 'Normal'], ['grande', 'Grande'], ['maior', 'Maior']].map(([k, l]) => `<button type="button" role="radio" data-pref="textSize" data-val="${k}" aria-checked="${s.textSize === k}">${l}</button>`).join('')}</div>
+      </div>
+      <div class="menu-row"><span>Densidade</span>
+        <div class="mini-seg" role="radiogroup" aria-label="Densidade">${[['confortavel', 'Confortável'], ['compacta', 'Compacta']].map(([k, l]) => `<button type="button" role="radio" data-pref="density" data-val="${k}" aria-checked="${s.density === k}">${l}</button>`).join('')}</div>
+      </div>
+      <div class="menu-row"><span>Ocultar valores<small>Troca os números por bolinhas. Também pelo olho no topo.</small></span>
+        ${toggle('data-pref-toggle="hideValues"', s.hideValues, 'Ocultar valores')}
+      </div>
+      <p class="lbl menu-lbl">Região</p>
+      <div class="menu-row"><label for="prefCurrency">Moeda</label>
+        <div class="select"><select id="prefCurrency">${CURRENCIES.map(([k, l]) => `<option value="${k}"${s.currency === k ? ' selected' : ''}>${l} (${k})</option>`).join('')}</select></div>
+      </div>
+      <div class="menu-row"><label for="prefFormat">Formato dos números</label>
+        <div class="select"><select id="prefFormat">${NUMBER_FORMATS.map(([k, l]) => `<option value="${k}"${s.numberFormat === k ? ' selected' : ''}>${l}: ${esc(new Intl.NumberFormat(k, { style: 'currency', currency: s.currency }).format(1234.56))}</option>`).join('')}</select></div>
+      </div>
+      <p class="note menu-sample">Valores vão aparecer assim: <b class="num">${esc(sample)}</b>. Trocar a moeda muda só o símbolo: os valores salvos não são convertidos.</p>
+      <p class="lbl menu-lbl">Planejamento</p>
+      <div class="menu-row"><label for="prefStartDay">Mês financeiro começa no dia<small>Use o dia do salário: o mês vai desse dia até a véspera dele no mês seguinte.</small></label>
+        <div class="select"><select id="prefStartDay" data-pref-select="monthStartDay">${Array.from({ length: 28 }, (_, i) => i + 1).map(d => `<option value="${d}"${s.monthStartDay === d ? ' selected' : ''}>${d === 1 ? 'Dia 1 (mês do calendário)' : `Dia ${d}`}</option>`).join('')}</select></div>
+      </div>
+      <div class="menu-row"><label for="prefHorizon">Meses na agenda</label>
+        <div class="select"><select id="prefHorizon" data-pref-select="agendaMonths">${[6, 12, 24].map(n => `<option value="${n}"${s.agendaMonths === n ? ' selected' : ''}>${n} meses</option>`).join('')}</select></div>
+      </div>
+      <div class="menu-row"><label for="prefClose">Fechamento da fatura<small>Padrão para os cartões. Cada cartão pode ter o seu.</small></label>
+        <div class="select"><select id="prefClose" data-pref-select="closeDays">${Array.from({ length: 21 }, (_, i) => i).map(d => `<option value="${d}"${s.closeDays === d ? ' selected' : ''}>${d === 0 ? 'No dia do vencimento' : `${d} dia${d > 1 ? 's' : ''} antes`}</option>`).join('')}</select></div>
+      </div>
+      <div class="menu-row"><label for="prefStartTab">Abrir o app em</label>
+        <div class="select"><select id="prefStartTab" data-pref-select="startTab">${TABS_ALL.map(t => `<option value="${t}"${s.startTab === t ? ' selected' : ''}>${$('tabs').querySelector(`[data-tab="${t}"]`).textContent}</option>`).join('')}</select></div>
+      </div>
+      <p class="lbl menu-lbl">Backup</p>
+      <div class="menu-row"><label for="prefBackup">Lembrete de backup<small>${backupAge() === null ? 'Nenhum backup feito ainda.' : `Último backup: ${dateBR(ST().lastBackupAt)}.`}</small></label>
+        <div class="select"><select id="prefBackup" data-pref-select="backupReminderDays">${[[0, 'Desligado'], [7, 'A cada 7 dias'], [15, 'A cada 15 dias'], [30, 'A cada 30 dias']].map(([v, l]) => `<option value="${v}"${s.backupReminderDays === v ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+      </div>`;
+  }
+  $('menuPrefs').addEventListener('click', e => {
+    const b = e.target.closest('[data-pref-theme]');
+    const p = e.target.closest('[data-pref]');
+    if (b) ST().theme = b.dataset.prefTheme;
+    else if (p) ST()[p.dataset.pref] = p.dataset.val;
+    else return;
+    persist();
+    applyTheme();
+    renderMenuPrefs();
+    if (p) renderTab();
+  });
+  $('menuPrefs').addEventListener('change', e => {
+    const t = e.target;
+    if (t.id === 'prefCurrency') ST().currency = t.value;
+    else if (t.id === 'prefFormat') ST().numberFormat = t.value;
+    else if (t.dataset.prefSelect) ST()[t.dataset.prefSelect] = t.dataset.prefSelect === 'startTab' ? t.value : Number(t.value);
+    else if (t.dataset.prefToggle) { ST()[t.dataset.prefToggle] = t.checked; persist(); applyTheme(); renderTab(); return; }
+    else return;
+    persist();
+    applyLocale();
+    renderMenuPrefs();
+    renderBackup();
+    renderTab();
+  });
+
+  $('menuBtn').addEventListener('click', () => { updateDataNote(); renderMenuPrefs(); openSheet($('dataSheet')); });
+  $('eyeBtn').addEventListener('click', () => {
+    ST().hideValues = !ST().hideValues;
+    persist();
+    applyTheme();
+    renderTab();
+    toast(ST().hideValues ? 'Valores ocultos' : 'Valores à mostra');
+  });
+  $('dirty').addEventListener('click', e => {
+    if (!e.target.closest('[data-backup-now]')) return;
+    updateDataNote(); renderMenuPrefs(); openSheet($('dataSheet'));
+  });
 
   function afterExport(msg) {
+    ST().lastBackupAt = todayISO();
     dirty = false;
     persist();
     renderBackup();
@@ -3540,6 +3821,8 @@
       r.settings.storeLocally = ST().storeLocally; // preferência do aparelho, não do arquivo
       // Arquivos antigos não têm finanças: aí as do aparelho continuam valendo.
       state = { categories: r.categories, items: r.items, settings: r.settings, finance: r.hasFinance ? r.finance : state.finance };
+      applyTheme();
+      applyLocale();
       if (!state.finance.billsFrom) state.finance.billsFrom = todayKey();
       collapsed.clear();
       blockOpts.clear();
@@ -3753,10 +4036,13 @@
   // Início
   // ─────────────────────────────────────────────────────────
 
+  applyStaticText();
   loadStored();
+  applyTheme();
+  applyLocale();
   if (!state.finance.billsFrom) { state.finance.billsFrom = todayKey(); persist(); }
   refreshUrgencyOpts();
   syncFilterControls();
-  setTab(location.hash.slice(1) || 'itens', { push: false });
+  setTab(location.hash.slice(1) || ST().startTab || 'agenda', { push: false });
   setTimeout(checkCleanup, 600);
 })();
